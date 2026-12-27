@@ -16,7 +16,7 @@ export type {
 
 export type ParserOptionsSpec = NonNullable<Parameters<GLModel["addMolData"]>[2]>;
 
-export type MolecularStylePreset = "3dmol" | "baker";
+export type MolecularStylePreset = "3dmol" | "baker" | "modern-cpk";
 
 interface SourceOptions {
   /** A 3Dmol format key, such as pdb, sdf, xyz, cif, or pdb.gz. */

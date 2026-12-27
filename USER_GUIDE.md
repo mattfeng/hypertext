@@ -115,13 +115,59 @@ Choose a `stylePreset` instead of constructing a custom 3Dmol style:
 | Preset | Appearance |
 | --- | --- |
 | `"3dmol"` (default) | 3Dmol's built-in element-colored stick representation. |
-| `"baker"` | Protein cartoons with salmon helices, lavender sheets, peach loops, charcoal outlines tapering smoothly from 2 CSS pixels at closer zoom levels to 1 CSS pixel when far zoomed out, and charcoal sticks for non-water heteroatoms such as ligands. Directional shading is disabled and ambient-occlusion strength is zero, leaving flat colors with outlines. |
+| `"baker"` | Flat pastel protein cartoons with charcoal outlines tapering from 2 to 1 CSS pixels as you zoom out. Non-water ligands use modern CPK balls and sticks with soft lighting. Small-molecule-only models automatically use the complete modern CPK presentation. |
+| `"modern-cpk"` | Modern CPK balls and sticks for the entire model, with a white background, orthographic projection, ambient light `0.5`, and specular highlights `0.15`. |
 
 `MolecularStylePreset` is the exported TypeScript union of these preset names. Both the plain React and Next.js examples above select a preset with the same component API.
 
 Baker outline thickness is calculated in screen space on each draw, rather than using a fixed molecular-space width. It stays within approximately 1–2 CSS pixels, reaching the thinner end when the molecule's screen magnification is low. The transition is smooth in both perspective and orthographic views and accounts for viewport size and display pixel density.
 
-The `baker` preset adapts the pastel and charcoal palette from a [community Baker/IPD-inspired PyMOL rendering reference](https://github.com/leslieqin-omg/pymol-publication-styles). It is not an official Baker lab preset or an exact reproduction of PyMOL ray tracing. This adaptation colors cartoons by secondary structure rather than the reference's topology gradient. The cartoon representation is intended for proteins and nucleic acids; for general small molecules, use `"3dmol"` or a custom atom style.
+The `baker` preset adapts its cartoon palette from a [community Baker/IPD-inspired PyMOL rendering reference](https://github.com/leslieqin-omg/pymol-publication-styles). It is not an official Baker lab preset or an exact reproduction of PyMOL ray tracing. Cartoons are colored by secondary structure rather than the reference's topology gradient. Protein cartoons remain unlit with zero ambient occlusion; ligand spheres and sticks use the modern CPK lighting model.
+
+### Small molecules: modern CPK
+
+Use `stylePreset="modern-cpk"` to explicitly render a small molecule. The same component works in plain React and in the Next.js client component shown above. Serve the file at `/molecules/ligand.sdf` (for example, from `public/molecules/ligand.sdf` in Vite or Next.js):
+
+```tsx
+import { MolecularViewer } from "@hypertext/visualizations";
+import type { MolecularSource } from "@hypertext/visualizations";
+
+const source: MolecularSource = {
+  url: "/molecules/ligand.sdf",
+  format: "sdf",
+};
+
+export function LigandVisualization() {
+  return <MolecularViewer source={source} stylePreset="modern-cpk" />;
+}
+```
+
+The atom palette is:
+
+| Element | Color |
+| --- | --- |
+| C | `#90959D` |
+| H | `#F1F0ED` |
+| N | `#4B78C2` |
+| O | `#D85C5C` |
+| S | `#E5C04B` |
+| P | `#E69A50` |
+| F | `#9FCB72` |
+| Cl | `#58A66D` |
+| Br | `#A65B54` |
+| I | `#9670B5` |
+| Fe | `#C47B51` |
+| Zn | `#8893B2` |
+
+Other elements retain 3Dmol's atom coloring. Element names support both mixed-case and uppercase parser output.
+
+Sticks have radius `0.16`; atom spheres use van der Waals radii scaled by `0.25`. The package-local shader uses ambient fill `0.5` and specular intensity `0.15` with a Phong-style highlight. These map the PyMOL settings to WebGL rather than reproducing PyMOL ray tracing exactly. Antialiasing is enabled with 2× supersampling on low-density displays, or native display density when already at least 2×. The modern CPK presentation has no outline or ambient-occlusion pass. Explicit `config` values override its default white background, orthographic projection, and antialiasing settings.
+
+For `baker`, atoms marked as non-polymer (`hetflag !== false`) receive the CPK style, excluding water in mixed protein scenes. If a model contains no polymer (`hetflag: false`) atoms, it gets the complete modern CPK presentation, including the orthographic camera. This covers typical SDF, XYZ, and MOL2 inputs as well as PDB HETATM ligands. Select `"modern-cpk"` explicitly for small-molecule files using PDB ATOM records.
+
+When loading under `baker` or `modern-cpk`, hydrogens present in the input are retained by default; `source.parserOptions.keepH: false` overrides this. Missing hydrogens are not generated.
+
+### Custom styles
 
 To supply your own appearance, use `moleculeStyle`:
 
@@ -136,7 +182,7 @@ export function CustomProtein({ source }: { source: MolecularSource }) {
 }
 ```
 
-A custom `moleculeStyle` replaces the preset's entire atom styling and disables its view effects, including unlit rendering; styles are not merged. Remove `moleculeStyle` to restore the selected preset. Changing presets redraws the current model without reloading the data or resetting the camera. Presets are also applied to subsequently loaded models. They leave the configured background unchanged. The `"3dmol"` preset and custom styles use normal directional lighting.
+A custom `moleculeStyle` replaces the preset's entire atom styling and disables its view effects, including unlit rendering and CPK lighting; styles are not merged. Remove `moleculeStyle` to restore the selected preset. Changing presets redraws the current model without reloading data or resetting its rotation. The CPK presentation changes projection to orthographic unless explicitly overridden in `config`; switching away restores the configured projection and background defaults. Presets are also applied to subsequently loaded models. The `"3dmol"` preset and custom styles use normal directional lighting.
 
 ### Updating the viewer
 
@@ -145,7 +191,7 @@ Keep `source`, `moleculeStyle`, and `config` objects stable, using module consta
 ### Props
 
 - `source?: MolecularSource`: the molecular data to display. Omitting it leaves an empty viewer; removing it clears the scene.
-- `stylePreset?: MolecularStylePreset`: `"3dmol"` (default) or `"baker"`.
+- `stylePreset?: MolecularStylePreset`: `"3dmol"` (default), `"baker"`, or `"modern-cpk"`.
 - `moleculeStyle?: AtomStyleSpec`: a custom 3Dmol atom style that overrides the preset.
 - `config?: ViewerSpec`: creation-time 3Dmol settings.
 - `autoZoom?: boolean`: fit the camera after each successful load; defaults to true. Set false to preserve the camera on loads.

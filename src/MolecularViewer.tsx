@@ -15,7 +15,7 @@ import type {
 export interface MolecularViewerProps
   extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onError" | "onLoad"> {
   source?: MolecularSource;
-  /** Defaults to 3dmol. Baker is a publication-style approximation, not an official lab preset. */
+  /** Defaults to 3dmol. Baker adds modern CPK ligands; modern-cpk styles the entire model. */
   stylePreset?: MolecularStylePreset;
   /** Overrides the preset's atom styles and view effects. */
   moleculeStyle?: AtomStyleSpec;

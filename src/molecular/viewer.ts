@@ -45,13 +45,32 @@ class ViewerController implements MolecularViewerHandle {
     }
   }
 
-  private applyStyle(model: GLModel): void {
+  private applyStyle(model?: GLModel): void {
+    let definition = this.moleculeStyle === undefined
+      ? molecularStylePresets[this.stylePreset]
+      : undefined;
+    if (
+      definition && this.stylePreset === "baker" && model &&
+      model.selectedAtoms({ hetflag: false }).length === 0
+    ) {
+      definition = molecularStylePresets["modern-cpk"];
+    }
+
+    this.viewer.setViewStyle(definition?.viewStyle ?? customViewStyle);
+    const orthographic = this.options.config?.orthographic ?? definition?.orthographic ?? false;
+    this.viewer.setProjection(orthographic ? "orthographic" : "perspective");
+    this.viewer.setBackgroundColor(
+      this.options.config?.backgroundColor ?? definition?.backgroundColor ?? "#FFFFFF",
+      this.options.config?.backgroundAlpha ?? 1,
+    );
+
+    if (!model) return;
     if (this.moleculeStyle !== undefined) {
       model.setStyle({}, this.moleculeStyle);
-      return;
-    }
-    for (const layer of molecularStylePresets[this.stylePreset].layers) {
-      model.setStyle(layer.selection, layer.style);
+    } else if (definition) {
+      for (const layer of definition.layers) {
+        model.setStyle(layer.selection, layer.style);
+      }
     }
   }
 
@@ -78,7 +97,10 @@ class ViewerController implements MolecularViewerHandle {
       request.signal.throwIfAborted();
       this.assertActive();
 
-      const nextModel = this.viewer.addModel(data, source.format, source.parserOptions);
+      const parserOptions = this.moleculeStyle === undefined && this.stylePreset !== "3dmol"
+        ? { keepH: true, ...source.parserOptions }
+        : source.parserOptions;
+      const nextModel = this.viewer.addModel(data, source.format, parserOptions);
       try {
         this.applyStyle(nextModel);
       } catch (error) {
@@ -108,12 +130,7 @@ class ViewerController implements MolecularViewerHandle {
     this.assertActive();
     this.moleculeStyle = style;
     this.stylePreset = preset;
-    this.viewer.setViewStyle(
-      style === undefined ? molecularStylePresets[preset].viewStyle : customViewStyle,
-    );
-    if (this.currentModel) {
-      this.applyStyle(this.currentModel);
-    }
+    this.applyStyle(this.currentModel);
     this.viewer.render();
   }
 
@@ -179,7 +196,11 @@ export async function createMolecularViewer(
 
   let viewer: GLViewer | undefined;
   try {
-    viewer = engine.createViewer(element, options.config);
+    viewer = engine.createViewer(element, {
+      antialias: true,
+      upscale: true,
+      ...options.config,
+    });
     if (!viewer) {
       throw new Error("3Dmol could not create a molecular viewer.");
     }

@@ -26,40 +26,93 @@ async function patchShader(relativePath, transform) {
   bundle = replaceOnce(bundle, JSON.stringify(original), JSON.stringify(transform(original)));
 }
 
+const cpkLighting = `uniform bool hypertextCpkLighting;
+uniform float hypertextCpkAmbient;
+uniform float hypertextCpkSpecular;
+
+vec3 hypertextModernColor(vec3 baseColor, vec3 normal, vec3 lightDirection, vec3 viewDirection) {
+    vec3 n = normalize(normal);
+    vec3 l = normalize(lightDirection);
+    vec3 v = normalize(viewDirection);
+    float diffuse = max(dot(n, l), 0.0);
+    float highlight = diffuse > 0.0
+        ? pow(max(dot(reflect(-l, n), v), 0.0), 32.0)
+        : 0.0;
+    return baseColor * (hypertextCpkAmbient + (1.0 - hypertextCpkAmbient) * diffuse)
+        + vec3(hypertextCpkSpecular * highlight);
+}
+`;
+
 for (const name of ["lambert", "lambertdouble", "instanced"]) {
   await patchShader(`${name}/${name}.vert`, (source) => {
-    const lighting = name === "lambertdouble"
-      ? "        vLightFront = vec3(1.0);\n        vLightBack = vec3(1.0);"
-      : "        vLightFront = vec3(1.0);";
-    return "uniform bool hypertextUnlit;\n" + replaceOnce(
+    const cartoon = name === "lambertdouble";
+    const lighting = cartoon
+      ? `    if (hypertextUnlit) {
+        vLightFront = vec3(1.0);
+        vLightBack = vec3(1.0);
+    }`
+      : `    if (hypertextCpkLighting) {
+        vec3 eyeDirection = projectionMatrix[3][3] == 0.0
+            ? -mvPosition.xyz : vec3(0.0, 0.0, 1.0);
+        vColor = hypertextModernColor(vColor, transformedNormal, dirVector, eyeDirection);
+        vLightFront = vec3(1.0);
+    } else if (hypertextUnlit) {
+        vLightFront = vec3(1.0);
+    }`;
+    return "uniform bool hypertextUnlit;\n" + (cartoon ? "" : cpkLighting) + replaceOnce(
       source,
       "    gl_Position = projectionMatrix * mvPosition;",
-      `    if (hypertextUnlit) {\n${lighting}\n    }\n    gl_Position = projectionMatrix * mvPosition;`,
+      `${lighting}\n    gl_Position = projectionMatrix * mvPosition;`,
     );
   });
 }
 
-await patchShader("sphereimposter/sphereimposter.frag", (source) =>
-  "uniform bool hypertextUnlit;\n" + replaceOnce(
+await patchShader("sphereimposter/sphereimposter.frag", (source) => {
+  const shader = replaceOnce(
     source,
+    "    vec3 vLight = directionalLightColor[ 0 ] * directionalLightWeighting;",
+    "    vec3 lighting = directionalLightColor[ 0 ] * directionalLightWeighting;",
+  );
+  return "uniform bool hypertextUnlit;\n" + cpkLighting + replaceOnce(
+    shader,
     "    vec3 color = vLight*vColor;",
-    "    vec3 color = hypertextUnlit ? vColor : vLight*vColor;",
-  ),
-);
+    `    vec3 color;
+    if (hypertextCpkLighting) {
+        vec3 eyeDirection = projectionMatrix[3][3] == 0.0
+            ? -cameraPos : vec3(0.0, 0.0, 1.0);
+        color = hypertextModernColor(vColor, norm, vLight, eyeDirection);
+    } else {
+        color = hypertextUnlit ? vColor : lighting * vColor;
+    }`,
+  );
+});
 
 await patchShader("stickimposter/stickimposterFragmentShader.partial.frag", (source) =>
-  "uniform bool hypertextUnlit;\n" + source,
+  "uniform bool hypertextUnlit;\n" + cpkLighting + source,
 );
 await patchShader("stickimposter/stickimposter.partial.frag", (source) => replaceOnce(
   source,
   "    color *= light;",
-  "    if (!hypertextUnlit) color *= light;",
+  `    if (hypertextCpkLighting) {
+        vec3 eyeDirection = projectionMatrix[3][3] == 0.0
+            ? -qi : vec3(0.0, 0.0, 1.0);
+        color = hypertextModernColor(color, norm, vLight, eyeDirection);
+    } else if (!hypertextUnlit) {
+        color *= light;
+    }`,
 ));
 await patchShader("ringimposter/ringimposter.frag", (source) =>
-  "uniform bool hypertextUnlit;\n" + replaceOnce(
+  "uniform bool hypertextUnlit;\n" + cpkLighting + replaceOnce(
     source,
     "    vec3 color = vLightResult * vColor;",
-    "    vec3 color = hypertextUnlit ? vColor : vLightResult * vColor;",
+    `    vec3 color;
+    if (hypertextCpkLighting) {
+        vec3 eyeDirection = projectionMatrix[3][3] == 0.0
+            ? -surfacePos : vec3(0.0, 0.0, 1.0);
+        color = hypertextModernColor(vColor, norm, vLight, eyeDirection);
+    } else {
+        color = hypertextUnlit ? vColor : vLightResult * vColor;
+    }`,
   ),
 );
 
@@ -142,17 +195,17 @@ await patchShader("stickimposteroutline/stickimposteroutline.vert", (source) =>
 bundle = replaceOnce(
   bundle,
   '        parameters.style = parameters.style || "";\n        if (parameters.style.includes("outline")) {',
-  '        parameters.style = parameters.style || "";\n        this.renderer.hypertextUnlit = parameters.style.includes("unlit");\n        this.renderer.hypertextOutlinePixels = parameters.outlinePixels || 0;\n        this.renderer.hypertextOutlineMinPixels = parameters.outlineMinPixels || 0;\n        if (parameters.style.includes("outline")) {',
+  '        parameters.style = parameters.style || "";\n        this.renderer.hypertextUnlit = parameters.style.includes("unlit");\n        this.renderer.hypertextCpkLighting = parameters.style.includes("modernCPK");\n        this.renderer.hypertextCpkAmbient = parameters.ambient ?? 0.5;\n        this.renderer.hypertextCpkSpecular = parameters.specular ?? 0.15;\n        this.renderer.hypertextOutlinePixels = parameters.outlinePixels || 0;\n        this.renderer.hypertextOutlineMinPixels = parameters.outlineMinPixels || 0;\n        if (parameters.style.includes("outline")) {',
 );
 bundle = replaceOnce(
   bundle,
   '            "vWidth",\n            "vHeight"\n        ];',
-  '            "vWidth",\n            "vHeight",\n            "hypertextUnlit",\n            "hypertextOutlinePixels",\n            "hypertextOutlineMinPixels",\n            "hypertextOutlinePixelRatio"\n        ];',
+  '            "vWidth",\n            "vHeight",\n            "hypertextUnlit",\n            "hypertextCpkLighting",\n            "hypertextCpkAmbient",\n            "hypertextCpkSpecular",\n            "hypertextOutlinePixels",\n            "hypertextOutlineMinPixels",\n            "hypertextOutlinePixelRatio"\n        ];',
 );
 bundle = replaceOnce(
   bundle,
   "        if (m_uniforms.shading) {",
-  "        if (p_uniforms.hypertextUnlit) {\n            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);\n        }\n        if (p_uniforms.hypertextOutlinePixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (this.hypertextOutlinePixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlineMinPixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlineMinPixels, (this.hypertextOutlineMinPixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlinePixelRatio) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixelRatio, this.devicePixelRatio);\n        }\n        if (m_uniforms.shading) {",
+  "        if (p_uniforms.hypertextUnlit) {\n            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);\n        }\n        if (p_uniforms.hypertextCpkLighting) {\n            this._gl.uniform1i(p_uniforms.hypertextCpkLighting, this.hypertextCpkLighting ? 1 : 0);\n        }\n        if (p_uniforms.hypertextCpkAmbient) {\n            this._gl.uniform1f(p_uniforms.hypertextCpkAmbient, this.hypertextCpkAmbient ?? 0.5);\n        }\n        if (p_uniforms.hypertextCpkSpecular) {\n            this._gl.uniform1f(p_uniforms.hypertextCpkSpecular, this.hypertextCpkSpecular ?? 0.15);\n        }\n        if (p_uniforms.hypertextOutlinePixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (this.hypertextOutlinePixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlineMinPixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlineMinPixels, (this.hypertextOutlineMinPixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlinePixelRatio) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixelRatio, this.devicePixelRatio);\n        }\n        if (m_uniforms.shading) {",
 );
 
 // Upstream's inline source map describes the unmodified bundle.
@@ -161,7 +214,7 @@ const output = join(root, "dist/molecular");
 await mkdir(output, { recursive: true });
 await writeFile(
   join(output, "engine.cjs"),
-  "/* Package-local 3Dmol build with unlit rendering and pixel-sized outlines. See 3dmol-LICENSE.txt. */\n" + bundle,
+  "/* Package-local 3Dmol build with CPK lighting, unlit cartoons, and pixel-sized outlines. See 3dmol-LICENSE.txt. */\n" + bundle,
 );
 await copyFile(join(root, "src/molecular/engine.d.cts"), join(output, "engine.d.cts"));
 await copyFile(join(engineRoot, "LICENSE"), join(output, "3dmol-LICENSE.txt"));

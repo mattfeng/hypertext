@@ -1,5 +1,6 @@
 import type { ViewStyle } from "3dmol";
 import type { AtomSelectionSpec, AtomStyleSpec, MolecularStylePreset } from "./types.js";
+import { modernCpkAtomStyle } from "./cpk.js";
 
 interface StylePresetDefinition {
   viewStyle: ViewStyle & {
@@ -7,7 +8,11 @@ interface StylePresetDefinition {
     outlinePixels?: number;
     /** Outline thickness at low screen magnification; omitted for fixed pixel sizing. */
     outlineMinPixels?: number;
+    ambient?: number;
+    specular?: number;
   };
+  backgroundColor?: string;
+  orthographic?: boolean;
   layers: readonly {
     selection: AtomSelectionSpec;
     style: AtomStyleSpec;
@@ -24,8 +29,10 @@ export const molecularStylePresets: Record<MolecularStylePreset, StylePresetDefi
   baker: {
     // Naming AO applies zero strength as well as disabling it, including material-level AO.
     viewStyle: {
-      style: "outline ambientOcclusion unlit",
+      style: "outline ambientOcclusion unlit modernCPK",
       strength: 0,
+      ambient: 0.5,
+      specular: 0.15,
       color: "#48484C",
       outlinePixels: 2,
       outlineMinPixels: 1,
@@ -46,9 +53,20 @@ export const molecularStylePresets: Record<MolecularStylePreset, StylePresetDefi
         },
       },
       {
-        selection: { hetflag: true, not: { resn: ["HOH", "WAT", "H2O"] } },
-        style: { stick: { color: "#48484C", radius: 0.18 } },
+        selection: {
+          predicate: (atom) => atom.hetflag !== false,
+          not: { resn: ["HOH", "WAT", "H2O"] },
+        },
+        style: modernCpkAtomStyle,
       },
+    ],
+  },
+  "modern-cpk": {
+    viewStyle: { style: "modernCPK", ambient: 0.5, specular: 0.15 },
+    backgroundColor: "#FFFFFF",
+    orthographic: true,
+    layers: [
+      { selection: {}, style: modernCpkAtomStyle },
     ],
   },
 };
