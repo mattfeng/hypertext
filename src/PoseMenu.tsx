@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { decodeMolecularPose, encodeMolecularPose } from "./molecular/pose.js";
-import type { MolecularPose, MolecularViewerHandle } from "./molecular/types.js";
+import type { MolecularViewerHandle } from "./molecular/types.js";
 
 interface PoseMenuProps {
   id: string;
   viewer: MolecularViewerHandle;
-  initialPose: MolecularPose;
-  onClose: () => void;
+  initialCode: string;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onClose: (restoreFocus: boolean) => void;
 }
 
 const buttonStyle: CSSProperties = {
@@ -23,10 +24,10 @@ const buttonStyle: CSSProperties = {
   cursor: "pointer",
 };
 
-export function PoseMenu({ id, viewer, initialPose, onClose }: PoseMenuProps) {
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const [draft, setDraft] = useState(() => JSON.stringify(initialPose, null, 2));
-  const [code, setCode] = useState(() => encodeMolecularPose(initialPose));
+export function PoseMenu({ id, viewer, initialCode, triggerRef, onClose }: PoseMenuProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  const editor = useRef<HTMLInputElement>(null);
+  const [code, setCode] = useState(initialCode);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -34,17 +35,34 @@ export function PoseMenu({ id, viewer, initialPose, onClose }: PoseMenuProps) {
     editor.current?.focus({ preventScroll: true });
   }, []);
 
+  useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const lifetime = new AbortController();
+    const options = { capture: true, signal: lifetime.signal };
+
+    function dismissOutside(event: Event): void {
+      const path = event.composedPath();
+      const trigger = triggerRef.current;
+      if (!path.includes(element!) && (!trigger || !path.includes(trigger))) {
+        onClose(false);
+      }
+    }
+
+    element.ownerDocument.addEventListener("pointerdown", dismissOutside, options);
+    element.ownerDocument.addEventListener("click", dismissOutside, options);
+    return () => lifetime.abort();
+  }, [onClose, triggerRef]);
+
   function showCurrentView(message: string): void {
-    const pose = viewer.getPose();
-    setDraft(JSON.stringify(pose, null, 2));
-    setCode(encodeMolecularPose(pose));
+    setCode(encodeMolecularPose(viewer.getPose()));
     setError(null);
     setNotice(message);
   }
 
   function applyPose(): void {
     try {
-      viewer.setPose(decodeMolecularPose(draft));
+      viewer.setPose(decodeMolecularPose(code));
       showCurrentView("View applied.");
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -52,8 +70,51 @@ export function PoseMenu({ id, viewer, initialPose, onClose }: PoseMenuProps) {
     }
   }
 
+  function copyPoseCode(): void {
+    const input = editor.current;
+    if (!input) return;
+    setError(null);
+    setNotice("");
+    try {
+      const capturedCode = encodeMolecularPose(decodeMolecularPose(code));
+      const document = input.ownerDocument;
+      const previousFocus = document.activeElement as HTMLElement | null;
+      const selection = document.createElement("textarea");
+      selection.value = capturedCode;
+      selection.readOnly = true;
+      selection.tabIndex = -1;
+      Object.assign(selection.style, {
+        position: "fixed",
+        top: "0",
+        left: "0",
+        width: "1px",
+        height: "1px",
+        opacity: "0",
+        pointerEvents: "none",
+        fontSize: "16px",
+      });
+      try {
+        (panel.current ?? document.body).append(selection);
+        selection.focus({ preventScroll: true });
+        selection.select();
+        selection.setSelectionRange(0, capturedCode.length);
+        if (!document.execCommand("copy")) {
+          throw new Error("The browser could not copy the pose code.");
+        }
+      } finally {
+        selection.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
+      setCode(capturedCode);
+      setNotice("Pose code copied.");
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
   return (
     <div
+      ref={panel}
       id={id}
       role="dialog"
       aria-labelledby={`${id}-title`}
@@ -61,11 +122,7 @@ export function PoseMenu({ id, viewer, initialPose, onClose }: PoseMenuProps) {
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          onClose();
-        } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-          event.preventDefault();
-          event.stopPropagation();
-          applyPose();
+          onClose(true);
         }
       }}
       style={{
@@ -86,54 +143,47 @@ export function PoseMenu({ id, viewer, initialPose, onClose }: PoseMenuProps) {
         boxShadow: "0 4px 16px rgba(15, 23, 42, 0.1)",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <h3 id={`${id}-title`} style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Go to view</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Go to view"
-          style={{ ...buttonStyle, padding: 0, width: 26, height: 26 }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-      </div>
-      <p style={{ margin: "8px 0", lineHeight: 1.4 }}>
-        Edit the camera and pose JSON, or paste a pose code or downloaded PNG filename.
-      </p>
-      <label htmlFor={`${id}-editor`}>Camera + pose</label>
-      <textarea
-          ref={editor}
-          id={`${id}-editor`}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError(null);
-            setNotice("");
-          }}
-          rows={9}
-          spellCheck={false}
-          autoCapitalize="none"
-          aria-describedby={`${id}-help`}
-          style={{
-            display: "block",
-            width: "100%",
-            boxSizing: "border-box",
-            margin: "4px 0 8px",
-            padding: 8,
-            border: "1px solid #CBD5E1",
-            borderRadius: 6,
-            background: "#FFFFFF",
-            color: "#334155",
-            fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace",
-            fontSize: 11,
-            lineHeight: 1.4,
-            resize: "vertical",
-          }}
+      <h3 id={`${id}-title`} style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600 }}>Go to view</h3>
+      <label htmlFor={`${id}-code`}>Captured pose code</label>
+      <input
+        ref={editor}
+        id={`${id}-code`}
+        value={code}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => {
+          setCode(event.currentTarget.value);
+          setError(null);
+          setNotice("");
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.stopPropagation();
+            applyPose();
+          }
+        }}
+        spellCheck={false}
+        autoCapitalize="none"
+        autoCorrect="off"
+        autoComplete="off"
+        aria-describedby={`${id}-help`}
+        style={{
+          display: "block",
+          width: "100%",
+          boxSizing: "border-box",
+          margin: "4px 0 8px",
+          padding: 8,
+          border: "1px solid #CBD5E1",
+          borderRadius: 6,
+          background: "#FFFFFF",
+          color: "#334155",
+          fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace",
+          fontSize: 11,
+        }}
       />
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button type="button" onClick={applyPose} style={buttonStyle}>Go to</button>
+        <button type="button" onClick={copyPoseCode} style={buttonStyle}>Copy</button>
         <button
           type="button"
           onClick={() => {
@@ -149,31 +199,8 @@ export function PoseMenu({ id, viewer, initialPose, onClose }: PoseMenuProps) {
           Use current view
         </button>
       </div>
-      <label htmlFor={`${id}-code`}>Captured pose code</label>
-      <input
-          id={`${id}-code`}
-          readOnly
-          value={code}
-          onFocus={(event) => event.currentTarget.select()}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.preventDefault();
-          }}
-          style={{
-            display: "block",
-            boxSizing: "border-box",
-            width: "100%",
-            marginTop: 4,
-            padding: 6,
-            border: "1px solid #CBD5E1",
-            borderRadius: 6,
-            background: "#F8FAFC",
-            color: "#475569",
-            fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace",
-            fontSize: 11,
-          }}
-      />
       <p id={`${id}-help`} style={{ margin: "8px 0 0", lineHeight: 1.4 }}>
-        Ctrl/Command + Enter applies the view. Escape closes this panel.
+        Paste a pose code or PNG filename, then press Enter or Go to.
         Use the same molecule, style, and viewport aspect ratio for identical framing.
       </p>
       {error && <p role="alert" style={{ margin: "8px 0 0", color: "#B91C1C" }}>{error}</p>}

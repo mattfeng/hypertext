@@ -194,15 +194,19 @@ Start a drag on the molecular canvas, then keep dragging anywhere on the same we
 
 Drags that begin elsewhere on the page do not control the viewer. Normal page interactions and scrolling outside an active drag are unchanged. Touch gestures retain 3Dmol's existing pinch/pan controls. This behavior is enabled for all presets; `config.nomouse: true` disables the built-in controls and pointer capture.
 
+The bottom-right control region and open pose menu do not start canvas rotation, panning, or drag-to-zoom, including while their buttons are fading or hidden. Drags started on the canvas can continue across that region without interruption.
+
 ### Save and restore camera poses
 
-Move near the bottom-right controls and select the target icon to open **Go to view**. The editor shows the current camera and pose as JSON: model translation, rotation quaternion `[x, y, z, w]`, zoom Z, pan, projection, field of view in degrees, camera reference Z, camera position/target, clipping offsets, and viewport aspect ratio. Edit the values and select **Go to**, or press Ctrl/Command + Enter. Rotation quaternions are normalized on application; clipping offsets retain 3Dmol's normal limits.
+Move near the bottom-right controls and select the target icon to open **Go to view**. Its single **Captured pose code** field contains the current view's code. Select **Copy** to copy it, or paste a saved pose code or downloaded PNG filename and select **Go to** or press Enter to restore that view. **Use current view** refreshes the captured code without changing the view.
 
-You can replace the editor's contents with a pose code or a downloaded PNG filename and apply it directly. **Use current view** refreshes the JSON and selectable pose code after dragging the molecule. Escape or the close button closes the panel. Invalid input shows an error without changing the view.
+Click outside the panel or select the target icon again to close it. Escape also closes it and returns keyboard focus to the target icon; outside clicks retain their normal action and focus. Invalid input shows an error without changing the view. Copy uses selected text and the browser's copy command rather than the Clipboard API, so it also works on HTTP pages in browsers that support the command. If the browser rejects copying, the panel reports an error.
 
-Pose codes contain the camera and model transform, not molecular data, atom styling, labels, or animation frames. Use the same molecule, style, frame, and viewport aspect ratio to recreate the image. The saved aspect ratio is metadata: applying a pose does not resize or distort the viewer.
+Pose codes use lossless compression without rounding camera values. Compressed codes start with `v2-`; if compression would not shorten a code, the encoder uses the raw `v1-` format instead. Both formats work in the menu and PNG filenames, including previously saved codes. Copying, capturing the current view, and downloading images all use the compact encoding automatically.
 
-For programmatic use, `handle.getPose()` returns a `MolecularPose`; `handle.setPose(pose)` restores it. Exported `encodeMolecularPose(pose)` and `decodeMolecularPose(text)` convert between the object and a filename-safe pose code. The decoder accepts pose JSON, a code, or a PNG filename, including browser-added ` (1)` suffixes; invalid input throws an error. Apply an initial pose in `onLoad`, after automatic fitting:
+Codes contain the camera and model transform, not molecular data, atom styling, labels, or animation frames. Use the same molecule, style, frame, and viewport aspect ratio to recreate the image. The saved aspect ratio is metadata: applying a pose does not resize or distort the viewer.
+
+For programmatic use, `handle.getPose()` returns a `MolecularPose`; `handle.setPose(pose)` restores it. Exported `encodeMolecularPose(pose)` and `decodeMolecularPose(text)` convert between the object and a filename-safe pose code. The decoder accepts a code or a PNG filename, including browser-added ` (1)` suffixes; invalid input throws an error. Apply an initial pose in `onLoad`, after automatic fitting:
 
 ```tsx
 import { MolecularViewer, decodeMolecularPose } from "@hypertext/visualizations";
@@ -230,11 +234,11 @@ For an already-loaded molecule, call `handle.setPose()` directly rather than wai
 
 ### Download the current view
 
-Move the pointer near the viewer's bottom-right corner to reveal the icon-only download button (a down arrow above a horizontal line). Downloads use `molecule-v1-<encoded-pose>.png` filenames containing the current camera and pose at double precision, not just a view identifier. Paste the filename into **Go to view** to restore that pose. The button has a semitransparent white background with a distinct slate border. It captures only the rendered scene, not the buttons, menu, or other HTML overlays. The image is re-rendered at twice the current canvas bitmap resolution, capped at 4096 pixels on either axis and by the GPU's limits, rather than enlarging the existing image. PNG encoding is lossless.
+Move the pointer near the viewer's bottom-right corner to reveal the icon-only download button (a down arrow above a horizontal line). Downloads use `molecule-<pose-code>.png` filenames containing the current camera and pose at double precision, with lossless compression when it reduces the filename length. Paste the filename into **Go to view** to restore that pose. The button has a semitransparent white background with a distinct slate border. It captures only the rendered scene, not the buttons, menu, or other HTML overlays. The image is re-rendered at twice the current canvas bitmap resolution, capped at 4096 pixels on either axis and by the GPU's limits, rather than enlarging the existing image. PNG encoding is lossless.
 
 The export preserves the current camera, rotation, projection, background, and framing. Screen-space outlines and labels scale with the exported resolution. The live canvas is restored before asynchronous encoding finishes, so exporting does not leave the viewer enlarged or change its controls.
 
-The fixed-size button has no visible text. On hover-capable devices it appears only near the corner or when keyboard-focused; it remains visible during export and the two-second icon feedback. On devices without hover it stays visible so touch users can access it. When hidden it does not block canvas dragging.
+The fixed-size button has no visible text. On hover-capable devices it appears only near the corner or when keyboard-focused; it remains visible during export and the two-second icon feedback. On devices without hover it stays visible so touch users can access it. The control region stays reserved while buttons are hidden or fading, but allows canvas-started drags to continue across it.
 
 It is disabled while initializing, loading, or preparing an image. Once the download starts, a checkmark stays visible for two seconds and the button remains disabled; failures show an error icon for the same interval. Export failures also appear above it and are reported through `onError`; they do not hide the molecule. Downloads require browser support for canvas PNG encoding and `Promise.withResolvers()`.
 

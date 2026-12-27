@@ -1,8 +1,9 @@
+import { deflateSync, inflateSync } from "fflate/browser";
 import type { MolecularPose } from "./types.js";
 
 const valueCount = 21;
 const byteLength = 1 + valueCount * Float64Array.BYTES_PER_ELEMENT;
-const payloadLength = Math.ceil(byteLength * 8 / 6);
+const maxPayloadLength = Math.ceil(byteLength * 8 / 6);
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -74,7 +75,7 @@ export function validateMolecularPose(value: unknown): MolecularPose {
   };
 }
 
-/** Filename-safe, versioned pose code containing double-precision camera and transform values. */
+/** Filename-safe pose code; lossless compression is used when smaller, without rounding camera values. */
 export function encodeMolecularPose(value: MolecularPose): string {
   const pose = validateMolecularPose(value);
   const values = [
@@ -86,34 +87,36 @@ export function encodeMolecularPose(value: MolecularPose): string {
   bytes[0] = pose.camera.projection === "orthographic" ? 1 : 0;
   const data = new DataView(bytes.buffer);
   values.forEach((entry, index) => data.setFloat64(1 + index * 8, entry, true));
-  return "v1-" + btoa(String.fromCharCode(...bytes))
+  const compressed = deflateSync(bytes, { level: 9 });
+  const smaller = compressed.length < bytes.length;
+  const payload = smaller ? compressed : bytes;
+  return (smaller ? "v2-" : "v1-") + btoa(String.fromCharCode(...payload))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Accept pose JSON, a pose code, or a downloaded PNG filename (including browser duplicate suffixes). */
+/** Accept compressed or raw pose codes and downloaded PNG filenames, including browser duplicate suffixes. */
 export function decodeMolecularPose(input: string): MolecularPose {
-  const text = input.trim();
-  if (text.startsWith("{")) {
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch {
-      throw new Error("Camera pose JSON is not valid.");
-    }
-    return validateMolecularPose(value);
-  }
-
-  const filename = text.split(/[\\/]/).at(-1) ?? text;
-  const match = /^(?:molecule-)?v1-([A-Za-z0-9_-]+)(?:\s+\(\d+\))?(?:\.png)?$/i.exec(filename);
-  const payload = match?.[1];
-  if (!payload || payload.length !== payloadLength) {
-    throw new Error("Enter pose JSON, a v1 pose code, or a downloaded molecule PNG filename.");
+  const filename = input.trim().split(/[\\/]/).at(-1) ?? "";
+  const match = /^(?:molecule-)?v([12])-([A-Za-z0-9_-]+)(?:\s+\(\d+\))?(?:\.png)?$/i.exec(filename);
+  const version = match?.[1];
+  const payload = match?.[2];
+  if (!payload || payload.length > maxPayloadLength || payload.length % 4 === 1 ||
+    (version === "1" && payload.length !== maxPayloadLength)) {
+    throw new Error("Enter a valid pose code or a downloaded molecule PNG filename.");
   }
   const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
-  const bytes = Uint8Array.from(binary, (entry) => entry.charCodeAt(0));
-  if (bytes.length !== byteLength || bytes[0]! > 1) throw new Error("Invalid v1 pose code.");
-  const data = new DataView(bytes.buffer);
+  let bytes = Uint8Array.from(binary, (entry) => entry.charCodeAt(0));
+  if (version === "2") {
+    try {
+      // A spare byte makes oversized output fail the exact-length check below.
+      bytes = inflateSync(bytes, { out: new Uint8Array(byteLength + 1) });
+    } catch {
+      throw new Error("Invalid compressed pose code.");
+    }
+  }
+  if (bytes.length !== byteLength || bytes[0]! > 1) throw new Error("Invalid pose code.");
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const read = (index: number): number => data.getFloat64(1 + index * 8, true);
   return validateMolecularPose({
     version: 1,

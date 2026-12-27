@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes } from "react";
 import { createMolecularViewer } from "./molecular/viewer.js";
 import { encodeMolecularPose } from "./molecular/pose.js";
@@ -10,7 +10,6 @@ import type {
   GLModel,
   MolecularSource,
   MolecularStylePreset,
-  MolecularPose,
   MolecularViewerHandle,
   ViewerSpec,
 } from "./molecular/types.js";
@@ -76,9 +75,13 @@ export function MolecularViewer({
   const [controlsNearby, setControlsNearby] = useState(false);
   const [controlsFocused, setControlsFocused] = useState(false);
   const [canHover, setCanHover] = useState(true);
-  const [goToPose, setGoToPose] = useState<MolecularPose | null>(null);
+  const [goToCode, setGoToCode] = useState<string | null>(null);
   const goToButton = useRef<HTMLButtonElement>(null);
   const poseMenuId = useId();
+  const closePoseMenu = useCallback((restoreFocus: boolean): void => {
+    setGoToCode(null);
+    if (restoreFocus) goToButton.current?.focus();
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(hover: hover)");
@@ -103,7 +106,7 @@ export function MolecularViewer({
     setLoading(true);
     setDownloadState("idle");
     setControlError(null);
-    setGoToPose(null);
+    setGoToCode(null);
 
     void createMolecularViewer(element, {
       ...(config === undefined ? {} : { config }),
@@ -142,7 +145,7 @@ export function MolecularViewer({
     if (!viewer || viewer.destroyed) return;
     let cancelled = false;
     setError(null);
-    setGoToPose(null);
+    setGoToCode(null);
     if (source === undefined) {
       viewer.clear();
       setLoading(false);
@@ -211,13 +214,13 @@ export function MolecularViewer({
   }
 
   function togglePoseMenu(): void {
-    if (goToPose) {
-      setGoToPose(null);
+    if (goToCode !== null) {
+      setGoToCode(null);
       return;
     }
     if (!viewer || viewer.destroyed || loading) return;
     try {
-      setGoToPose(viewer.getPose());
+      setGoToCode(encodeMolecularPose(viewer.getPose()));
       setControlError(null);
     } catch (cause: unknown) {
       const failure = cause instanceof Error ? cause : new Error(String(cause));
@@ -229,7 +232,7 @@ export function MolecularViewer({
   const controlsDisabled = !viewer || viewer.destroyed || loading;
   const downloadDisabled = controlsDisabled || downloadState !== "idle";
   const controlsVisible = controlsNearby || controlsFocused || !canHover ||
-    downloadState !== "idle" || goToPose !== null;
+    downloadState !== "idle" || goToCode !== null;
   const downloadLabel = downloadState === "success" ? "PNG download started"
     : downloadState === "error" ? "PNG download failed"
     : downloadState === "pending" ? "Preparing PNG download"
@@ -276,90 +279,100 @@ export function MolecularViewer({
           {error ? error.message : "Loading molecule…"}
         </div>
       )}
-      <button
-        ref={goToButton}
-        type="button"
-        onClick={togglePoseMenu}
-        onFocus={(event) => setControlsFocused(event.currentTarget.matches(":focus-visible"))}
-        onBlur={() => setControlsFocused(false)}
-        disabled={controlsDisabled}
-        aria-label="Go to camera pose"
-        aria-haspopup="dialog"
-        aria-expanded={goToPose !== null}
-        aria-controls={goToPose ? poseMenuId : undefined}
-        title="Go to camera pose"
+      {/* Captured canvas drags bypass this permanently hit-testable control region. */}
+      <div
+        role="group"
+        aria-label="View controls"
         style={{
-          ...controlButtonStyle,
-          right: 52,
-          color: controlsDisabled ? "#94A3B8" : "#475569",
-          opacity: controlsVisible ? 1 : 0,
-          pointerEvents: controlsVisible ? "auto" : "none",
-          cursor: controlsDisabled ? "default" : "pointer",
+          position: "absolute",
+          bottom: 0,
+          right: 0,
+          zIndex: 1,
+          width: "min(112px, 100%)",
+          height: "min(72px, 100%)",
         }}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          aria-hidden="true"
+        <button
+          ref={goToButton}
+          type="button"
+          onClick={togglePoseMenu}
+          onFocus={(event) => setControlsFocused(event.currentTarget.matches(":focus-visible"))}
+          onBlur={() => setControlsFocused(false)}
+          disabled={controlsDisabled}
+          aria-label="Go to view"
+          aria-haspopup="dialog"
+          aria-expanded={goToCode !== null}
+          aria-controls={goToCode ? poseMenuId : undefined}
+          title="Go to view"
+          style={{
+            ...controlButtonStyle,
+            right: 52,
+            color: controlsDisabled ? "#94A3B8" : "#475569",
+            opacity: controlsVisible ? 1 : 0,
+            cursor: controlsDisabled ? "default" : "pointer",
+          }}
         >
-          <circle cx="12" cy="12" r="7" />
-          <path d="M12 2v4m0 12v4M2 12h4m12 0h4" />
-        </svg>
-      </button>
-      {goToPose && viewer && !viewer.destroyed && !loading && (
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="7" />
+            <path d="M12 2v4m0 12v4M2 12h4m12 0h4" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={downloadImage}
+          onFocus={(event) => setControlsFocused(event.currentTarget.matches(":focus-visible"))}
+          onBlur={() => setControlsFocused(false)}
+          disabled={downloadDisabled}
+          aria-label={downloadLabel}
+          title="Download high-resolution PNG"
+          style={{
+            ...controlButtonStyle,
+            right: 12,
+            opacity: controlsVisible ? 1 : 0,
+            color: downloadState === "success" ? "#15803D"
+              : downloadState === "error" ? "#B91C1C"
+              : downloadState === "pending" || !downloadDisabled ? "#475569"
+              : "#94A3B8",
+            cursor: downloadDisabled ? "default" : "pointer",
+          }}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d={downloadState === "success" ? "M5 12l4 4L19 6"
+                : downloadState === "error" ? "M6 6l12 12M18 6 6 18"
+                : "M12 3v12m-5-5 5 5 5-5M5 20h14"}
+            />
+          </svg>
+        </button>
+      </div>
+      {goToCode && viewer && !viewer.destroyed && !loading && (
         <PoseMenu
           id={poseMenuId}
           viewer={viewer}
-          initialPose={goToPose}
-          onClose={() => {
-            setGoToPose(null);
-            goToButton.current?.focus();
-          }}
+          initialCode={goToCode}
+          triggerRef={goToButton}
+          onClose={closePoseMenu}
         />
       )}
-      <button
-        type="button"
-        onClick={downloadImage}
-        onFocus={(event) => setControlsFocused(event.currentTarget.matches(":focus-visible"))}
-        onBlur={() => setControlsFocused(false)}
-        disabled={downloadDisabled}
-        aria-label={downloadLabel}
-        title="Download high-resolution PNG"
-        style={{
-          ...controlButtonStyle,
-          right: 12,
-          opacity: controlsVisible ? 1 : 0,
-          pointerEvents: controlsVisible ? "auto" : "none",
-          color: downloadState === "success" ? "#15803D"
-            : downloadState === "error" ? "#B91C1C"
-            : downloadState === "pending" || !downloadDisabled ? "#475569"
-            : "#94A3B8",
-          cursor: downloadDisabled ? "default" : "pointer",
-        }}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d={downloadState === "success" ? "M5 12l4 4L19 6"
-              : downloadState === "error" ? "M6 6l12 12M18 6 6 18"
-              : "M12 3v12m-5-5 5 5 5-5M5 20h14"}
-          />
-        </svg>
-      </button>
       {controlError && (
         <div
           role="alert"
