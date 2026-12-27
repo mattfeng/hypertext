@@ -34,7 +34,7 @@ export const molecularStylePresets: Record<MolecularStylePreset, StylePresetDefi
       ambient: 0.5,
       specular: 0.15,
       color: "#48484C",
-      outlinePixels: 2,
+      outlinePixels: 4,
       outlineMinPixels: 1,
     },
     layers: [

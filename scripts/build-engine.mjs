@@ -116,30 +116,17 @@ await patchShader("ringimposter/ringimposter.frag", (source) =>
   ),
 );
 
-const outlinePixelSizing = `uniform float hypertextOutlinePixels;
-uniform float hypertextOutlineMinPixels;
-uniform float hypertextOutlinePixelRatio;
-
-float hypertextOutlineSize(float clipW, float projectionScale, float viewportWidth) {
-    if (hypertextOutlineMinPixels <= 0.0) {
-        return hypertextOutlinePixels;
-    }
-    float pixelsPerUnit = abs(projectionScale) * viewportWidth
-        / (2.0 * max(abs(clipW), 0.0001) * hypertextOutlinePixelRatio);
-    float blend = smoothstep(1.0, 4.0, pixelsPerUnit);
-    return mix(hypertextOutlineMinPixels, hypertextOutlinePixels, blend);
-}
-`;
+const outlinePixelUniform = "uniform float hypertextOutlinePixels;\n";
 
 await patchShader("outline/outline.vert", (source) =>
-  outlinePixelSizing + replaceOnce(
+  outlinePixelUniform + replaceOnce(
     source,
     `    mvPosition.xy += norm.xy*outlineWidth;
     vec4 outpos = projectionMatrix * mvPosition;`,
     `    vec4 outpos;
     if (hypertextOutlinePixels > 0.0) {
         outpos = projectionMatrix * mvPosition;
-        float pixels = hypertextOutlineSize(outpos.w, projectionMatrix[0][0], vWidth);
+        float pixels = hypertextOutlinePixels;
         vec2 screenNormal = norm.xy * vec2(
             projectionMatrix[0][0] * vWidth,
             projectionMatrix[1][1] * vHeight
@@ -157,12 +144,12 @@ await patchShader("outline/outline.vert", (source) =>
 );
 
 await patchShader("sphereimposteroutline/sphereimposteroutline.vert", (source) =>
-  outlinePixelSizing + replaceOnce(
+  outlinePixelUniform + replaceOnce(
     source,
     "    vec2 norm = normal.xy + vec2(sign(normal.x)*outlineWidth,sign(normal.y)*outlineWidth);",
     `    float width = outlineWidth;
     if (hypertextOutlinePixels > 0.0) {
-        float pixels = hypertextOutlineSize(projPosition.w, projectionMatrix[0][0], vWidth);
+        float pixels = hypertextOutlinePixels;
         width = 2.0 * pixels * abs(projPosition.w)
             / (abs(projectionMatrix[0][0]) * vWidth);
     }
@@ -171,7 +158,7 @@ await patchShader("sphereimposteroutline/sphereimposteroutline.vert", (source) =
 );
 
 await patchShader("stickimposteroutline/stickimposteroutline.vert", (source) =>
-  outlinePixelSizing + replaceOnce(
+  outlinePixelUniform + replaceOnce(
     source,
     `    float rad = radius+sign(radius)*outlineWidth;
     r = abs(rad);
@@ -183,13 +170,62 @@ await patchShader("stickimposteroutline/stickimposteroutline.vert", (source) =>
     float width = outlineWidth;
     if (hypertextOutlinePixels > 0.0) {
         vec4 projected = projectionMatrix * pt;
-        float pixels = hypertextOutlineSize(projected.w, projectionMatrix[0][0], vWidth);
+        float pixels = hypertextOutlinePixels;
         width = 2.0 * pixels * abs(projected.w)
             / (abs(projectionMatrix[0][0]) * vWidth);
     }
     float rad = radius + sign(radius) * width;
     r = abs(rad);`,
   ),
+);
+
+// Mesh clones share geometry, so primitive tags survive without changing cartoon or surface materials.
+for (const name of ["sphereGeometry", "stickGeometry", "torusGeometry"]) {
+  const initialize = `            ${name}.initTypedArrays();`;
+  bundle = replaceOnce(bundle, initialize, `${initialize}\n            ${name}.hypertextBallStick = true;`);
+}
+bundle = replaceOnce(
+  bundle,
+  "            if (balls)\n                balls.initTypedArrays();",
+  `            if (balls) {
+                balls.initTypedArrays();
+                balls.hypertextBallStick = true;
+            }`,
+);
+
+bundle = replaceOnce(
+  bundle,
+  "        this.renderer.render(this.scene, this.camera);",
+  "        this.renderer.hypertextOutlineCenter = this.rotationGroup;\n        this.renderer.render(this.scene, this.camera);",
+);
+bundle = replaceOnce(
+  bundle,
+  "        this.setViewport();\n        this.setFrameBuffer();",
+  `        this.setViewport();
+        this.hypertextResolvedOutlinePixels = this.hypertextOutlinePixels || 0;
+        if (this.hypertextOutlinePixels > 0 && this.hypertextOutlineMinPixels > 0 && this.hypertextOutlineCenter) {
+            let depth = 1;
+            if (!camera.ortho) {
+                const center = this.hypertextOutlineCenter.matrixWorld.elements;
+                const view = camera.matrixWorldInverse.elements;
+                depth = Math.max(Math.abs(
+                    view[2] * center[12] + view[6] * center[13] + view[10] * center[14] + view[14]
+                ), 0.0001);
+            }
+            const magnification = Math.abs(camera.projectionMatrix.elements[0]) * this._viewportWidth
+                / (2 * depth * this.devicePixelRatio);
+            const minimum = this.hypertextOutlineMinPixels;
+            const maximum = this.hypertextOutlinePixels;
+            const middle = Math.min(maximum, 2 * minimum);
+            const first = Math.max(0, Math.min(1, (magnification - 1) / 3));
+            const second = Math.max(0, Math.min(1, (magnification - 4) / 12));
+            this.hypertextResolvedOutlinePixels = minimum
+                + (middle - minimum) * first * first * (3 - 2 * first)
+                + (maximum - middle) * second * second * (3 - 2 * second);
+        }
+        this.hypertextResolvedCpkOutlinePixels = this.hypertextCpkLighting
+            ? Math.min(2, this.hypertextResolvedOutlinePixels) : 0;
+        this.setFrameBuffer();`,
 );
 
 bundle = replaceOnce(
@@ -200,12 +236,65 @@ bundle = replaceOnce(
 bundle = replaceOnce(
   bundle,
   '            "vWidth",\n            "vHeight"\n        ];',
-  '            "vWidth",\n            "vHeight",\n            "hypertextUnlit",\n            "hypertextCpkLighting",\n            "hypertextCpkAmbient",\n            "hypertextCpkSpecular",\n            "hypertextOutlinePixels",\n            "hypertextOutlineMinPixels",\n            "hypertextOutlinePixelRatio"\n        ];',
+  '            "vWidth",\n            "vHeight",\n            "hypertextUnlit",\n            "hypertextCpkLighting",\n            "hypertextCpkAmbient",\n            "hypertextCpkSpecular",\n            "hypertextOutlinePixels"\n        ];',
 );
 bundle = replaceOnce(
   bundle,
   "        if (m_uniforms.shading) {",
-  "        if (p_uniforms.hypertextUnlit) {\n            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);\n        }\n        if (p_uniforms.hypertextCpkLighting) {\n            this._gl.uniform1i(p_uniforms.hypertextCpkLighting, this.hypertextCpkLighting ? 1 : 0);\n        }\n        if (p_uniforms.hypertextCpkAmbient) {\n            this._gl.uniform1f(p_uniforms.hypertextCpkAmbient, this.hypertextCpkAmbient ?? 0.5);\n        }\n        if (p_uniforms.hypertextCpkSpecular) {\n            this._gl.uniform1f(p_uniforms.hypertextCpkSpecular, this.hypertextCpkSpecular ?? 0.15);\n        }\n        if (p_uniforms.hypertextOutlinePixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (this.hypertextOutlinePixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlineMinPixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlineMinPixels, (this.hypertextOutlineMinPixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlinePixelRatio) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixelRatio, this.devicePixelRatio);\n        }\n        if (m_uniforms.shading) {",
+  `        if (p_uniforms.hypertextUnlit) {
+            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);
+        }
+        if (p_uniforms.hypertextCpkLighting) {
+            this._gl.uniform1i(p_uniforms.hypertextCpkLighting, this.hypertextCpkLighting ? 1 : 0);
+        }
+        if (p_uniforms.hypertextCpkAmbient) {
+            this._gl.uniform1f(p_uniforms.hypertextCpkAmbient, this.hypertextCpkAmbient ?? 0.5);
+        }
+        if (p_uniforms.hypertextCpkSpecular) {
+            this._gl.uniform1f(p_uniforms.hypertextCpkSpecular, this.hypertextCpkSpecular ?? 0.15);
+        }
+        if (p_uniforms.hypertextOutlinePixels) {
+            const pixels = this.hypertextCpkLighting && object.geometry?.hypertextBallStick
+                ? this.hypertextResolvedCpkOutlinePixels : this.hypertextResolvedOutlinePixels;
+            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (pixels || 0) * this.devicePixelRatio);
+        }
+        if (m_uniforms.shading) {`,
+);
+
+bundle = replaceOnce(
+  bundle,
+  `        var scaleFactor = (this.CAMERA_Z - this.rotationGroup.position.z) * 0.85;
+        var mult = 1.0;
+        if (ev.ctrlKey) {
+            mult = -1.0; //this is a pinch event turned into a wheel event (or they're just holding down the ctrl)
+        }
+        if (ev.detail) {
+            this.rotationGroup.position.z += mult * scaleFactor * ev.detail / 10;
+        }
+        else if (ev.wheelDelta) {
+            //dampen the wheelDelta since some browser/OS/mouse combinations can be quite large
+            let wd = ev.wheelDelta * 600 / (ev.wheelDelta + 600);
+            this.rotationGroup.position.z -= mult * scaleFactor * wd / 400;
+        }`,
+  `        let delta;
+        if (typeof ev.deltaY === "number") {
+            delta = ev.deltaY;
+            if (ev.deltaMode === 1) delta *= 16;
+            else if (ev.deltaMode === 2) delta *= this.HEIGHT;
+        } else if (typeof ev.wheelDelta === "number") {
+            delta = -ev.wheelDelta / 3;
+        } else if (typeof ev.detail === "number") {
+            delta = ev.detail * 16;
+        } else {
+            return;
+        }
+        if (!Number.isFinite(delta) || delta === 0) return;
+        const mult = ev.ctrlKey ? -1 : 1;
+        const step = Math.max(-0.5, Math.min(0.5, -mult * delta * 0.006375));
+        const distance = Math.max(1, this.CAMERA_Z - this.rotationGroup.position.z);
+        const nextZ = this.CAMERA_Z - distance * Math.exp(step);
+        if (!Number.isFinite(nextZ)) return;
+        this.rotationGroup.position.z = nextZ;`,
 );
 
 bundle = replaceOnce(

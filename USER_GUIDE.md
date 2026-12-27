@@ -115,12 +115,14 @@ Choose a `stylePreset` instead of constructing a custom 3Dmol style:
 | Preset | Appearance |
 | --- | --- |
 | `"3dmol"` (default) | 3Dmol's built-in element-colored stick representation. |
-| `"baker"` | Flat pastel protein cartoons with charcoal outlines tapering from 2 to 1 CSS pixels as you zoom out. Non-water ligands use modern CPK balls and sticks with soft lighting. Small-molecule-only models automatically use the complete modern CPK presentation. |
+| `"baker"` | Flat pastel protein cartoons with 1–4 CSS-pixel charcoal outlines. Non-water ligands use modern CPK balls and sticks with soft lighting and thinner 1–2 CSS-pixel outlines. Small-molecule-only models automatically use the complete modern CPK presentation. |
 | `"modern-cpk"` | Modern CPK balls and sticks for the entire model, with a white background, orthographic projection, ambient light `0.5`, and specular highlights `0.15`. |
 
 `MolecularStylePreset` is the exported TypeScript union of these preset names. Both the plain React and Next.js examples above select a preset with the same component API.
 
-Baker outline thickness is calculated in screen space on each draw, rather than using a fixed molecular-space width. It stays within approximately 1–2 CSS pixels, reaching the thinner end when the molecule's screen magnification is low. The transition is smooth in both perspective and orthographic views and accounts for viewport size and display pixel density.
+Baker outline thickness uses one shared pixel target per frame, based on screen magnification at the view's rotation center. The entire protein shares this target regardless of which parts are closer to the camera. It uses two smooth transitions: 1–2 CSS pixels as screen magnification increases from 1 to 4 CSS pixels per molecular unit, then 2–4 CSS pixels as magnification increases from 4 to 16. It stays at 1 pixel below the first range and 4 pixels above the second. Both perspective and orthographic views account for viewport size and display pixel density.
+
+In mixed Baker scenes, ligand balls and sticks follow the protein's first 1–2 CSS-pixel transition, then stay capped at 2 pixels as the protein continues toward 4 pixels. Standalone modern CPK views remain outline-free.
 
 The `baker` preset adapts its cartoon palette from a [community Baker/IPD-inspired PyMOL rendering reference](https://github.com/leslieqin-omg/pymol-publication-styles). It is not an official Baker lab preset or an exact reproduction of PyMOL ray tracing. Cartoons are colored by secondary structure rather than the reference's topology gradient. Protein cartoons remain unlit with zero ambient occlusion; ligand spheres and sticks use the modern CPK lighting model.
 
@@ -187,6 +189,10 @@ A custom `moleculeStyle` replaces the preset's entire atom styling and disables 
 ### Updating the viewer
 
 Keep `source`, `moleculeStyle`, and `config` objects stable, using module constants or `useMemo`. A new source object reloads the molecule. A new style object or changed `stylePreset` updates the existing model without resetting the camera. A new config object or changed `autoZoom` recreates the viewer. Unmounting cancels pending loads and releases resources, including during React Strict Mode cleanup.
+
+### Wheel and trackpad zoom
+
+Wheel and trackpad zoom use bounded multiplicative distance changes, so large or accelerated scroll events do not reverse the zoom direction. Existing 3Dmol scroll and Ctrl/pinch direction conventions are preserved. Configured zoom limits still apply, and wheel events outside the canvas do not control the viewer.
 
 ### Dragging beyond the canvas
 
