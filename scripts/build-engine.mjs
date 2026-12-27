@@ -63,21 +63,37 @@ await patchShader("ringimposter/ringimposter.frag", (source) =>
   ),
 );
 
+const outlinePixelSizing = `uniform float hypertextOutlinePixels;
+uniform float hypertextOutlineMinPixels;
+uniform float hypertextOutlinePixelRatio;
+
+float hypertextOutlineSize(float clipW, float projectionScale, float viewportWidth) {
+    if (hypertextOutlineMinPixels <= 0.0) {
+        return hypertextOutlinePixels;
+    }
+    float pixelsPerUnit = abs(projectionScale) * viewportWidth
+        / (2.0 * max(abs(clipW), 0.0001) * hypertextOutlinePixelRatio);
+    float blend = smoothstep(1.0, 4.0, pixelsPerUnit);
+    return mix(hypertextOutlineMinPixels, hypertextOutlinePixels, blend);
+}
+`;
+
 await patchShader("outline/outline.vert", (source) =>
-  "uniform float hypertextOutlinePixels;\n" + replaceOnce(
+  outlinePixelSizing + replaceOnce(
     source,
     `    mvPosition.xy += norm.xy*outlineWidth;
     vec4 outpos = projectionMatrix * mvPosition;`,
     `    vec4 outpos;
     if (hypertextOutlinePixels > 0.0) {
         outpos = projectionMatrix * mvPosition;
+        float pixels = hypertextOutlineSize(outpos.w, projectionMatrix[0][0], vWidth);
         vec2 screenNormal = norm.xy * vec2(
             projectionMatrix[0][0] * vWidth,
             projectionMatrix[1][1] * vHeight
         );
         float screenNormalLength = length(screenNormal);
         if (screenNormalLength > 0.0) {
-            outpos.xy += 2.0 * hypertextOutlinePixels * outpos.w * screenNormal
+            outpos.xy += 2.0 * pixels * outpos.w * screenNormal
                 / (screenNormalLength * vec2(vWidth, vHeight));
         }
     } else {
@@ -88,12 +104,13 @@ await patchShader("outline/outline.vert", (source) =>
 );
 
 await patchShader("sphereimposteroutline/sphereimposteroutline.vert", (source) =>
-  "uniform float hypertextOutlinePixels;\n" + replaceOnce(
+  outlinePixelSizing + replaceOnce(
     source,
     "    vec2 norm = normal.xy + vec2(sign(normal.x)*outlineWidth,sign(normal.y)*outlineWidth);",
     `    float width = outlineWidth;
     if (hypertextOutlinePixels > 0.0) {
-        width = 2.0 * hypertextOutlinePixels * abs(projPosition.w)
+        float pixels = hypertextOutlineSize(projPosition.w, projectionMatrix[0][0], vWidth);
+        width = 2.0 * pixels * abs(projPosition.w)
             / (abs(projectionMatrix[0][0]) * vWidth);
     }
     vec2 norm = normal.xy + sign(normal.xy) * width;`,
@@ -101,7 +118,7 @@ await patchShader("sphereimposteroutline/sphereimposteroutline.vert", (source) =
 );
 
 await patchShader("stickimposteroutline/stickimposteroutline.vert", (source) =>
-  "uniform float hypertextOutlinePixels;\n" + replaceOnce(
+  outlinePixelSizing + replaceOnce(
     source,
     `    float rad = radius+sign(radius)*outlineWidth;
     r = abs(rad);
@@ -113,7 +130,8 @@ await patchShader("stickimposteroutline/stickimposteroutline.vert", (source) =>
     float width = outlineWidth;
     if (hypertextOutlinePixels > 0.0) {
         vec4 projected = projectionMatrix * pt;
-        width = 2.0 * hypertextOutlinePixels * abs(projected.w)
+        float pixels = hypertextOutlineSize(projected.w, projectionMatrix[0][0], vWidth);
+        width = 2.0 * pixels * abs(projected.w)
             / (abs(projectionMatrix[0][0]) * vWidth);
     }
     float rad = radius + sign(radius) * width;
@@ -124,17 +142,17 @@ await patchShader("stickimposteroutline/stickimposteroutline.vert", (source) =>
 bundle = replaceOnce(
   bundle,
   '        parameters.style = parameters.style || "";\n        if (parameters.style.includes("outline")) {',
-  '        parameters.style = parameters.style || "";\n        this.renderer.hypertextUnlit = parameters.style.includes("unlit");\n        this.renderer.hypertextOutlinePixels = parameters.outlinePixels || 0;\n        if (parameters.style.includes("outline")) {',
+  '        parameters.style = parameters.style || "";\n        this.renderer.hypertextUnlit = parameters.style.includes("unlit");\n        this.renderer.hypertextOutlinePixels = parameters.outlinePixels || 0;\n        this.renderer.hypertextOutlineMinPixels = parameters.outlineMinPixels || 0;\n        if (parameters.style.includes("outline")) {',
 );
 bundle = replaceOnce(
   bundle,
   '            "vWidth",\n            "vHeight"\n        ];',
-  '            "vWidth",\n            "vHeight",\n            "hypertextUnlit",\n            "hypertextOutlinePixels"\n        ];',
+  '            "vWidth",\n            "vHeight",\n            "hypertextUnlit",\n            "hypertextOutlinePixels",\n            "hypertextOutlineMinPixels",\n            "hypertextOutlinePixelRatio"\n        ];',
 );
 bundle = replaceOnce(
   bundle,
   "        if (m_uniforms.shading) {",
-  "        if (p_uniforms.hypertextUnlit) {\n            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);\n        }\n        if (p_uniforms.hypertextOutlinePixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (this.hypertextOutlinePixels || 0) * this.devicePixelRatio);\n        }\n        if (m_uniforms.shading) {",
+  "        if (p_uniforms.hypertextUnlit) {\n            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);\n        }\n        if (p_uniforms.hypertextOutlinePixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (this.hypertextOutlinePixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlineMinPixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlineMinPixels, (this.hypertextOutlineMinPixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlinePixelRatio) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixelRatio, this.devicePixelRatio);\n        }\n        if (m_uniforms.shading) {",
 );
 
 // Upstream's inline source map describes the unmodified bundle.

@@ -3,8 +3,10 @@ import type { AtomSelectionSpec, AtomStyleSpec, MolecularStylePreset } from "./t
 
 interface StylePresetDefinition {
   viewStyle: ViewStyle & {
-    /** Target outline thickness in CSS pixels, independent of camera zoom. */
+    /** Maximum outline thickness in CSS pixels. */
     outlinePixels?: number;
+    /** Outline thickness at low screen magnification; omitted for fixed pixel sizing. */
+    outlineMinPixels?: number;
   };
   layers: readonly {
     selection: AtomSelectionSpec;
@@ -26,6 +28,7 @@ export const molecularStylePresets: Record<MolecularStylePreset, StylePresetDefi
       strength: 0,
       color: "#48484C",
       outlinePixels: 2,
+      outlineMinPixels: 1,
     },
     layers: [
       {

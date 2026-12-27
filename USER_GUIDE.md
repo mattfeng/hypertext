@@ -115,11 +115,11 @@ Choose a `stylePreset` instead of constructing a custom 3Dmol style:
 | Preset | Appearance |
 | --- | --- |
 | `"3dmol"` (default) | 3Dmol's built-in element-colored stick representation. |
-| `"baker"` | Protein cartoons with salmon helices, lavender sheets, peach loops, charcoal outlines targeting 2 CSS pixels regardless of zoom, and charcoal sticks for non-water heteroatoms such as ligands. Directional shading is disabled and ambient-occlusion strength is zero, leaving flat colors with outlines. |
+| `"baker"` | Protein cartoons with salmon helices, lavender sheets, peach loops, charcoal outlines tapering smoothly from 2 CSS pixels at closer zoom levels to 1 CSS pixel when far zoomed out, and charcoal sticks for non-water heteroatoms such as ligands. Directional shading is disabled and ambient-occlusion strength is zero, leaving flat colors with outlines. |
 
 `MolecularStylePreset` is the exported TypeScript union of these preset names. Both the plain React and Next.js examples above select a preset with the same component API.
 
-Baker outline thickness is calculated in screen space on each draw, rather than using a fixed molecular-space width. It stays approximately constant when zooming in or out, in perspective or orthographic views, and when resizing the viewer. The pixel target accounts for display pixel density.
+Baker outline thickness is calculated in screen space on each draw, rather than using a fixed molecular-space width. It stays within approximately 1–2 CSS pixels, reaching the thinner end when the molecule's screen magnification is low. The transition is smooth in both perspective and orthographic views and accounts for viewport size and display pixel density.
 
 The `baker` preset adapts the pastel and charcoal palette from a [community Baker/IPD-inspired PyMOL rendering reference](https://github.com/leslieqin-omg/pymol-publication-styles). It is not an official Baker lab preset or an exact reproduction of PyMOL ray tracing. This adaptation colors cartoons by secondary structure rather than the reference's topology gradient. The cartoon representation is intended for proteins and nucleic acids; for general small molecules, use `"3dmol"` or a custom atom style.
 
