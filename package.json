@@ -23,7 +23,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/build-engine.mjs",
     "typecheck": "tsc --noEmit",
-    "prepack": "npm run build"
+    "prepare": "npm run build"
   },
   "engines": {
     "node": ">=24"

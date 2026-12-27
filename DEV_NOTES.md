@@ -74,7 +74,7 @@ The non-modal dialog has no close button. Document-level capture listeners dismi
 npm pack
 ```
 
-The `prepack` hook builds the package. The archive contains compiled JavaScript, TypeScript declarations, and the documentation. The package is not published to npm; install `hypertext-visualizations-0.1.0.tgz` in the consuming application as described in the user guide.
+The `prepare` hook builds the package for Git-dependency installation and `npm pack`. npm installs development dependencies when preparing a Git dependency, so TypeScript is available for the build. The archive contains compiled JavaScript, TypeScript declarations, and the documentation. The package is not published to npm; install `hypertext-visualizations-0.1.0.tgz` in the consuming application as described in the user guide.
 
 To inspect the file list without rebuilding or creating an archive after a build:
 
