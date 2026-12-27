@@ -194,9 +194,43 @@ Start a drag on the molecular canvas, then keep dragging anywhere on the same we
 
 Drags that begin elsewhere on the page do not control the viewer. Normal page interactions and scrolling outside an active drag are unchanged. Touch gestures retain 3Dmol's existing pinch/pan controls. This behavior is enabled for all presets; `config.nomouse: true` disables the built-in controls and pointer capture.
 
+### Save and restore camera poses
+
+Move near the bottom-right controls and select the target icon to open **Go to view**. The editor shows the current camera and pose as JSON: model translation, rotation quaternion `[x, y, z, w]`, zoom Z, pan, projection, field of view in degrees, camera reference Z, camera position/target, clipping offsets, and viewport aspect ratio. Edit the values and select **Go to**, or press Ctrl/Command + Enter. Rotation quaternions are normalized on application; clipping offsets retain 3Dmol's normal limits.
+
+You can replace the editor's contents with a pose code or a downloaded PNG filename and apply it directly. **Use current view** refreshes the JSON and selectable pose code after dragging the molecule. Escape or the close button closes the panel. Invalid input shows an error without changing the view.
+
+Pose codes contain the camera and model transform, not molecular data, atom styling, labels, or animation frames. Use the same molecule, style, frame, and viewport aspect ratio to recreate the image. The saved aspect ratio is metadata: applying a pose does not resize or distort the viewer.
+
+For programmatic use, `handle.getPose()` returns a `MolecularPose`; `handle.setPose(pose)` restores it. Exported `encodeMolecularPose(pose)` and `decodeMolecularPose(text)` convert between the object and a filename-safe pose code. The decoder accepts pose JSON, a code, or a PNG filename, including browser-added ` (1)` suffixes; invalid input throws an error. Apply an initial pose in `onLoad`, after automatic fitting:
+
+```tsx
+import { MolecularViewer, decodeMolecularPose } from "@hypertext/visualizations";
+import type { MolecularSource } from "@hypertext/visualizations";
+
+export function MoleculeAtSavedView({
+  source,
+  savedPose,
+}: {
+  source: MolecularSource;
+  savedPose: string;
+}) {
+  return (
+    <MolecularViewer
+      source={source}
+      onLoad={(_model, handle) => {
+        handle.setPose(decodeMolecularPose(savedPose));
+      }}
+    />
+  );
+}
+```
+
+For an already-loaded molecule, call `handle.setPose()` directly rather than waiting for another load.
+
 ### Download the current view
 
-Move the pointer near the viewer's bottom-right corner to reveal the icon-only download button (a down arrow above a horizontal line) and download `molecule.png`. The button has a semitransparent white background with a distinct slate border. It captures only the rendered scene, not the button or other HTML overlays. The image is re-rendered at twice the current canvas bitmap resolution, capped at 4096 pixels on either axis and by the GPU's limits, rather than enlarging the existing image. PNG encoding is lossless.
+Move the pointer near the viewer's bottom-right corner to reveal the icon-only download button (a down arrow above a horizontal line). Downloads use `molecule-v1-<encoded-pose>.png` filenames containing the current camera and pose at double precision, not just a view identifier. Paste the filename into **Go to view** to restore that pose. The button has a semitransparent white background with a distinct slate border. It captures only the rendered scene, not the buttons, menu, or other HTML overlays. The image is re-rendered at twice the current canvas bitmap resolution, capped at 4096 pixels on either axis and by the GPU's limits, rather than enlarging the existing image. PNG encoding is lossless.
 
 The export preserves the current camera, rotation, projection, background, and framing. Screen-space outlines and labels scale with the exported resolution. The live canvas is restored before asynchronous encoding finishes, so exporting does not leave the viewer enlarged or change its controls.
 
@@ -215,7 +249,7 @@ For programmatic capture, use `await handle.toPNGBlob({ scale: 2, maxDimension: 
 - `autoZoom?: boolean`: fit the camera after each successful load; defaults to true. Set false to preserve the camera on loads.
 - `onReady?(handle)`: called when the viewer has been created, before the source finishes loading.
 - `onLoad?(model, handle)`: called after a successful load.
-- `onError?(error)`: reports initialization, load, or image export errors, which are also displayed by the component.
+- `onError?(error)`: reports initialization, load, camera capture, or image export errors, which are also displayed by the component. Invalid Go to input is reported locally in the panel.
 
 The component accepts div attributes, including `className`, `style`, and `aria-label`, but owns its children. `MolecularViewerProps` is exported for typed wrappers.
 
@@ -261,6 +295,7 @@ export function MoleculeWithControls() {
 Prefer updating props for source and style changes; the handle provides imperative access when needed:
 
 - `handle.zoomTo(selection?)`, `resize()`, and `toPNG()` fit the camera, manually resize, and return a PNG data URI respectively. `await handle.toPNGBlob(options?)` re-renders a high-resolution PNG and returns a `Blob`. 3Dmol also observes container size changes where `ResizeObserver` is available.
+- `handle.getPose()` captures the camera and model transform; `handle.setPose(pose)` restores a validated `MolecularPose` without changing the model or styling. Use `encodeMolecularPose(handle.getPose())` to save a compact code and `handle.setPose(decodeMolecularPose(codeOrFilename))` to restore it.
 - `await handle.load(source)` replaces the managed model and returns its `GLModel`. A newer load cancels a pending one; cancelled loads reject with an abort error. Failed HTTP requests reject with the status code and retain the existing model. Callers must handle rejections from imperative loads.
 - `handle.setStyle(style?, preset?)` changes the managed model's appearance. Omit `style` to restore the selected preset, or pass `undefined, "baker"` to select that preset imperatively. Omitting the second argument keeps the currently selected preset. Prefer the component's props for declarative updates.
 - `handle.clear()` cancels pending loads and clears the entire scene.

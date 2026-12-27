@@ -50,6 +50,30 @@ export interface MolecularViewerOptions {
   signal?: AbortSignal;
 }
 
+export interface MolecularPose {
+  version: 1;
+  translation: [number, number, number];
+  rotation: [number, number, number, number];
+  zoom: number;
+  pan: [number, number];
+  camera: {
+    projection: "perspective" | "orthographic";
+    fov: number;
+    z: number;
+    position: [number, number, number];
+    target: [number, number, number];
+  };
+  clipping: { near: number; far: number };
+  /** Viewport metadata; use the same aspect ratio for identical framing. */
+  aspectRatio: number;
+}
+
+/** Camera access added by the package-local engine build. */
+export interface MolecularPoseViewer extends GLViewer {
+  getMolecularPose(): MolecularPose;
+  setMolecularPose(pose: MolecularPose): this;
+}
+
 export interface MolecularImageOptions {
   /** Resolution multiplier relative to the current canvas bitmap. Defaults to 2. */
   scale?: number;
@@ -68,6 +92,9 @@ export interface MolecularViewerHandle {
   setStyle(style?: AtomStyleSpec, preset?: MolecularStylePreset): void;
   zoomTo(selection?: AtomSelectionSpec): void;
   resize(): void;
+  getPose(): MolecularPose;
+  /** Restore the camera and model transform; rotation quaternions are normalized. */
+  setPose(pose: MolecularPose): void;
   toPNG(): string;
   /** Re-render the current view to a high-resolution PNG blob without changing the live viewer. */
   toPNGBlob(options?: MolecularImageOptions): Promise<Blob>;

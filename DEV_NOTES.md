@@ -18,11 +18,13 @@ npm run build
 
 - `src/index.ts`: public entry point for React components, props, and supporting types.
 - `src/MolecularViewer.tsx`: React molecular visualization component and its lifecycle.
+- `src/PoseMenu.tsx`: non-modal camera/pose editor with code and PNG-filename restoration.
 - `src/molecular/`: internal 3Dmol controller and molecular data types.
 - `src/molecular/styles.ts`: named appearance presets and their ordered atom-selection layers.
 - `src/molecular/cpk.ts`: modern CPK element colors and ball-and-stick dimensions.
 - `src/molecular/drag.ts`: pointer capture for canvas-started mouse/pen drags and cancellation cleanup.
 - `src/molecular/image.ts`: high-resolution PNG capture with GPU-size limits and synchronous renderer-state restoration.
+- `src/molecular/pose.ts`: camera-pose validation and versioned, filename-safe encoding.
 - `scripts/build-engine.mjs`: build-time extension of the pinned 3Dmol bundle with per-viewer unlit rendering and screen-space outline sizing.
 - `src/molecular/engine.d.cts`: types for the generated engine module.
 
@@ -38,7 +40,7 @@ Mesh outlines offset projected vertices along normalized screen-space normals; i
 
 Preset layers begin with a whole-model style replacement so switching presets removes the previous representation. The controller applies these layers both to new models and to style updates. Custom atom styles bypass the preset layers and disable preset view effects. The `baker` preset is an explicitly documented Baker/IPD-inspired approximation, not a canonical lab style.
 
-React is a required peer dependency, supplied by the consuming application rather than bundled. The package does not depend on a router or React framework. Only the root component API and package metadata are public exports; the molecular controller is created internally and exposed to consumers through component callbacks as `MolecularViewerHandle`.
+React is a required peer dependency, supplied by the consuming application rather than bundled. The package does not depend on a router or React framework. Components, pose codecs, and supporting types are exported from the root entry point alongside package metadata; the molecular controller is created internally and exposed to consumers through component callbacks as `MolecularViewerHandle`.
 
 The entry point declares a React client boundary and must be safe to import during server rendering. 3Dmol accesses browser globals and is therefore loaded only after the component mounts in the browser. Component cleanup cancels pending loads and releases 3Dmol resources.
 
@@ -48,9 +50,17 @@ The package-local engine also allows an already-active drag to cross viewport bo
 
 Image export temporarily increases the renderer's framebuffer size without changing the viewer's camera aspect or container dimensions. It scales the effective device pixel ratio so screen-space outlines and labels retain their relative sizes, then restores framebuffer size, canvas CSS dimensions, pixel ratio, and view in `finally`. `toBlob()` snapshots the image before restoration; encoding completes asynchronously. The capture path uses `Promise.withResolvers()`, typed through the `ES2024.Promise` library.
 
-The React component owns download-task cancellation and keeps its task lock through export and two seconds of success/error icon feedback. The fixed-size button contains only an icon; accessible labels identify its state without changing visible text. On hover-capable devices, pointer movement within the bottom-right 72 CSS pixels reveals the translucent control without adding a hit-testing overlay. Hidden controls disable pointer hit testing but remain keyboard-focusable. Keyboard focus, active export/feedback, and devices without hover keep the button visible. Caller-supplied pointer-move and pointer-leave handlers are preserved.
+The React component owns download-task cancellation and keeps its task lock through export and two seconds of success/error icon feedback. The fixed-size download and Go to buttons contain only icons; accessible labels identify their actions and state. On hover-capable devices, pointer movement within the bottom-right 112-by-72 CSS-pixel region reveals the translucent controls without adding a hit-testing overlay. Hidden controls disable pointer hit testing but remain keyboard-focusable. Keyboard focus, an open Go to panel, active export/feedback, and devices without hover keep the controls visible. Caller-supplied pointer-move and pointer-leave handlers are preserved.
 
 Recreating or unmounting the viewer clears the feedback timer and cancels pending UI downloads; blob URLs are revoked after starting the browser download. The PNG contains only the canvas, not the HTML controls or status overlays.
+
+## Camera poses
+
+The engine extension exposes typed internal camera access because upstream `getView()` omits pan, camera position/target, projection, field of view, reference Z, and clipping. Capture flushes any pending interactive frame. Restoration validates the complete pose before mutation, normalizes the quaternion, ends an active drag, and redraws without propagating a partial view to linked viewers. Viewport aspect is recorded as metadata, not applied to the DOM or camera aspect; matching the saved aspect ratio remains the consumer's responsibility.
+
+The `v1-` pose code stores one projection byte followed by 21 little-endian Float64 values: model translation (3), zoom Z (1), rotation quaternion (4), pan (2), field of view (1), camera reference Z (1), camera position (3), camera target (3), clipping offsets (2), and aspect ratio (1). Base64url encoding without padding produces a 229-character code. A `molecule-` prefix and `.png` extension produce a 242-byte ASCII filename, below the common 255-byte filename-component limit. PNG filenames store a reversible pose, not a hash or molecular data. The code is captured synchronously before asynchronous PNG encoding so subsequent camera movement cannot change the exported image's filename metadata.
+
+The Go to panel accepts JSON, pose codes, and PNG filenames, including browser duplicate suffixes. It is a non-modal dialog with Escape-to-close, focus restoration, Ctrl/Command + Enter to apply, and local validation feedback. It does not submit or nest a form in the consuming page. Its draft is cleared when the viewer is recreated or its source changes.
 
 ## Packaging
 

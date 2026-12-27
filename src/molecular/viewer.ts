@@ -2,8 +2,9 @@ import type {
   AtomSelectionSpec,
   AtomStyleSpec,
   GLModel,
-  GLViewer,
   MolecularImageOptions,
+  MolecularPose,
+  MolecularPoseViewer,
   MolecularSource,
   MolecularStylePreset,
   MolecularViewerHandle,
@@ -12,6 +13,7 @@ import type {
 import { molecularStylePresets } from "./styles.js";
 import { captureCanvasDrags } from "./drag.js";
 import { captureMolecularPNG } from "./image.js";
+import { validateMolecularPose } from "./pose.js";
 
 const customViewStyle = { style: "none" };
 
@@ -24,7 +26,7 @@ class ViewerController implements MolecularViewerHandle {
   private readonly stopDragCapture: (() => void) | undefined;
 
   constructor(
-    readonly viewer: GLViewer,
+    readonly viewer: MolecularPoseViewer,
     private readonly element: HTMLDivElement,
     private readonly options: MolecularViewerOptions,
   ) {
@@ -152,6 +154,16 @@ class ViewerController implements MolecularViewerHandle {
     this.viewer.resize();
   }
 
+  getPose(): MolecularPose {
+    this.assertActive();
+    return validateMolecularPose(this.viewer.getMolecularPose());
+  }
+
+  setPose(pose: MolecularPose): void {
+    this.assertActive();
+    this.viewer.setMolecularPose(validateMolecularPose(pose));
+  }
+
   toPNG(): string {
     this.assertActive();
     this.viewer.render();
@@ -207,7 +219,7 @@ export async function createMolecularViewer(
   element.style.height = "100%";
   container.append(element);
 
-  let viewer: GLViewer | undefined;
+  let viewer: MolecularPoseViewer | undefined;
   try {
     viewer = engine.createViewer(element, {
       antialias: true,

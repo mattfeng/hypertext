@@ -245,6 +245,59 @@ bundle = replaceOnce(
             ev.type !== "lostpointercapture" && ev.type !== "touchcancel") {`,
 );
 
+bundle = replaceOnce(
+  bundle,
+  "    setView(arg, nolink) {",
+  `    getMolecularPose() {
+        this.flushInteractiveRender();
+        if (this.destroyed) throw new Error("The molecular viewer has been destroyed.");
+        const position = this.modelGroup.position;
+        const rotation = this.rotationGroup.quaternion;
+        return {
+            version: 1,
+            translation: [position.x, position.y, position.z],
+            rotation: [rotation.x, rotation.y, rotation.z, rotation.w],
+            zoom: this.rotationGroup.position.z,
+            pan: [this.rotationGroup.position.x, this.rotationGroup.position.y],
+            camera: {
+                projection: this.camera.ortho ? "orthographic" : "perspective",
+                fov: this.fov,
+                z: this.CAMERA_Z,
+                position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+                target: [this.lookingAt.x, this.lookingAt.y, this.lookingAt.z]
+            },
+            clipping: { near: this.slabNear, far: this.slabFar },
+            aspectRatio: this.camera.aspect
+        };
+    }
+    setMolecularPose(pose) {
+        if (this.destroyed) throw new Error("The molecular viewer has been destroyed.");
+        this.cancelInteractiveRender();
+        this.isDragging = false;
+        this.touchHold = false;
+        clearTimeout(this.longTouchTimeout);
+        this.CAMERA_Z = pose.camera.z;
+        this.fov = pose.camera.fov;
+        this.camera.fov = pose.camera.fov;
+        this.camera.ortho = pose.camera.projection === "orthographic";
+        this.camera.position.set(...pose.camera.position);
+        this.lookingAt.set(...pose.camera.target);
+        this.camera.lookAt(this.lookingAt);
+        this.modelGroup.position.set(...pose.translation);
+        this.rotationGroup.position.set(pose.pan[0], pose.pan[1], pose.zoom);
+        const length = Math.hypot(...pose.rotation);
+        this.rotationGroup.quaternion.set(
+            pose.rotation[0] / length, pose.rotation[1] / length,
+            pose.rotation[2] / length, pose.rotation[3] / length
+        );
+        this.slabNear = pose.clipping.near;
+        this.slabFar = pose.clipping.far;
+        this.show(true);
+        return this;
+    }
+    setView(arg, nolink) {`,
+);
+
 // Upstream's inline source map describes the unmodified bundle.
 bundle = bundle.replace(/^\/\/# sourceMappingURL=.*$/gm, "");
 const output = join(root, "dist/molecular");
