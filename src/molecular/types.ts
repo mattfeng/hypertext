@@ -50,6 +50,13 @@ export interface MolecularViewerOptions {
   signal?: AbortSignal;
 }
 
+export interface MolecularImageOptions {
+  /** Resolution multiplier relative to the current canvas bitmap. Defaults to 2. */
+  scale?: number;
+  /** Maximum output width or height in pixels, also limited by the GPU. Defaults to 4096. */
+  maxDimension?: number;
+}
+
 export interface MolecularViewerHandle {
   /** The underlying 3Dmol viewer, for selections, surfaces, and other advanced APIs. */
   readonly viewer: GLViewer;
@@ -62,6 +69,8 @@ export interface MolecularViewerHandle {
   zoomTo(selection?: AtomSelectionSpec): void;
   resize(): void;
   toPNG(): string;
+  /** Re-render the current view to a high-resolution PNG blob without changing the live viewer. */
+  toPNGBlob(options?: MolecularImageOptions): Promise<Blob>;
   /** Cancel pending loads and clear the entire scene. */
   clear(): void;
   /** Release event listeners, timers, and WebGL resources. Safe to call repeatedly. */

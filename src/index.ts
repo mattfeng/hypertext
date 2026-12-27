@@ -7,6 +7,7 @@ export type {
   AtomStyleSpec,
   GLModel,
   GLViewer,
+  MolecularImageOptions,
   MolecularSource,
   MolecularStylePreset,
   MolecularViewerHandle,

@@ -194,6 +194,18 @@ Start a drag on the molecular canvas, then keep dragging anywhere on the same we
 
 Drags that begin elsewhere on the page do not control the viewer. Normal page interactions and scrolling outside an active drag are unchanged. Touch gestures retain 3Dmol's existing pinch/pan controls. This behavior is enabled for all presets; `config.nomouse: true` disables the built-in controls and pointer capture.
 
+### Download the current view
+
+Move the pointer near the viewer's bottom-right corner to reveal the icon-only download button (a down arrow above a horizontal line) and download `molecule.png`. The button has a semitransparent white background with a distinct slate border. It captures only the rendered scene, not the button or other HTML overlays. The image is re-rendered at twice the current canvas bitmap resolution, capped at 4096 pixels on either axis and by the GPU's limits, rather than enlarging the existing image. PNG encoding is lossless.
+
+The export preserves the current camera, rotation, projection, background, and framing. Screen-space outlines and labels scale with the exported resolution. The live canvas is restored before asynchronous encoding finishes, so exporting does not leave the viewer enlarged or change its controls.
+
+The fixed-size button has no visible text. On hover-capable devices it appears only near the corner or when keyboard-focused; it remains visible during export and the two-second icon feedback. On devices without hover it stays visible so touch users can access it. When hidden it does not block canvas dragging.
+
+It is disabled while initializing, loading, or preparing an image. Once the download starts, a checkmark stays visible for two seconds and the button remains disabled; failures show an error icon for the same interval. Export failures also appear above it and are reported through `onError`; they do not hide the molecule. Downloads require browser support for canvas PNG encoding and `Promise.withResolvers()`.
+
+For programmatic capture, use `await handle.toPNGBlob({ scale: 2, maxDimension: 4096 })`. Both options are optional and exported as `MolecularImageOptions`; `scale` must be positive and finite, and `maxDimension` must be a positive integer. Larger targets remain subject to GPU limits. `handle.toPNG()` continues to return a data URI at the current canvas resolution.
+
 ### Props
 
 - `source?: MolecularSource`: the molecular data to display. Omitting it leaves an empty viewer; removing it clears the scene.
@@ -203,7 +215,7 @@ Drags that begin elsewhere on the page do not control the viewer. Normal page in
 - `autoZoom?: boolean`: fit the camera after each successful load; defaults to true. Set false to preserve the camera on loads.
 - `onReady?(handle)`: called when the viewer has been created, before the source finishes loading.
 - `onLoad?(model, handle)`: called after a successful load.
-- `onError?(error)`: reports initialization or load errors, which are also displayed by the component.
+- `onError?(error)`: reports initialization, load, or image export errors, which are also displayed by the component.
 
 The component accepts div attributes, including `className`, `style`, and `aria-label`, but owns its children. `MolecularViewerProps` is exported for typed wrappers.
 
@@ -248,7 +260,7 @@ export function MoleculeWithControls() {
 
 Prefer updating props for source and style changes; the handle provides imperative access when needed:
 
-- `handle.zoomTo(selection?)`, `resize()`, and `toPNG()` fit the camera, manually resize, and return a PNG data URI respectively. 3Dmol also observes container size changes where `ResizeObserver` is available.
+- `handle.zoomTo(selection?)`, `resize()`, and `toPNG()` fit the camera, manually resize, and return a PNG data URI respectively. `await handle.toPNGBlob(options?)` re-renders a high-resolution PNG and returns a `Blob`. 3Dmol also observes container size changes where `ResizeObserver` is available.
 - `await handle.load(source)` replaces the managed model and returns its `GLModel`. A newer load cancels a pending one; cancelled loads reject with an abort error. Failed HTTP requests reject with the status code and retain the existing model. Callers must handle rejections from imperative loads.
 - `handle.setStyle(style?, preset?)` changes the managed model's appearance. Omit `style` to restore the selected preset, or pass `undefined, "baker"` to select that preset imperatively. Omitting the second argument keeps the currently selected preset. Prefer the component's props for declarative updates.
 - `handle.clear()` cancels pending loads and clears the entire scene.

@@ -22,6 +22,7 @@ npm run build
 - `src/molecular/styles.ts`: named appearance presets and their ordered atom-selection layers.
 - `src/molecular/cpk.ts`: modern CPK element colors and ball-and-stick dimensions.
 - `src/molecular/drag.ts`: pointer capture for canvas-started mouse/pen drags and cancellation cleanup.
+- `src/molecular/image.ts`: high-resolution PNG capture with GPU-size limits and synchronous renderer-state restoration.
 - `scripts/build-engine.mjs`: build-time extension of the pinned 3Dmol bundle with per-viewer unlit rendering and screen-space outline sizing.
 - `src/molecular/engine.d.cts`: types for the generated engine module.
 
@@ -44,6 +45,12 @@ The entry point declares a React client boundary and must be safe to import duri
 Pointer-capture listeners are delegated through the viewer's owned container so replacement canvases are handled too. Only drags starting on the current canvas acquire capture. Normal pointer-up keeps 3Dmol's compatibility mouse-up and click selection; cancellation or window blur ends the gesture without click selection. Listener teardown releases capture and aborts listeners before viewer destruction, and `nomouse` skips this integration.
 
 The package-local engine also allows an already-active drag to cross viewport bounds, while requiring new gestures to start inside the viewer and preventing new hover picks outside it. Capture alone is insufficient because upstream 3Dmol otherwise rejects out-of-bounds movement. The integration does not replace view-change callbacks or install global movement/wheel handlers.
+
+Image export temporarily increases the renderer's framebuffer size without changing the viewer's camera aspect or container dimensions. It scales the effective device pixel ratio so screen-space outlines and labels retain their relative sizes, then restores framebuffer size, canvas CSS dimensions, pixel ratio, and view in `finally`. `toBlob()` snapshots the image before restoration; encoding completes asynchronously. The capture path uses `Promise.withResolvers()`, typed through the `ES2024.Promise` library.
+
+The React component owns download-task cancellation and keeps its task lock through export and two seconds of success/error icon feedback. The fixed-size button contains only an icon; accessible labels identify its state without changing visible text. On hover-capable devices, pointer movement within the bottom-right 72 CSS pixels reveals the translucent control without adding a hit-testing overlay. Hidden controls disable pointer hit testing but remain keyboard-focusable. Keyboard focus, active export/feedback, and devices without hover keep the button visible. Caller-supplied pointer-move and pointer-leave handlers are preserved.
+
+Recreating or unmounting the viewer clears the feedback timer and cancels pending UI downloads; blob URLs are revoked after starting the browser download. The PNG contains only the canvas, not the HTML controls or status overlays.
 
 ## Packaging
 

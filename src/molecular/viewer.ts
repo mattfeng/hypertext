@@ -3,6 +3,7 @@ import type {
   AtomStyleSpec,
   GLModel,
   GLViewer,
+  MolecularImageOptions,
   MolecularSource,
   MolecularStylePreset,
   MolecularViewerHandle,
@@ -10,6 +11,7 @@ import type {
 } from "./types.js";
 import { molecularStylePresets } from "./styles.js";
 import { captureCanvasDrags } from "./drag.js";
+import { captureMolecularPNG } from "./image.js";
 
 const customViewStyle = { style: "none" };
 
@@ -154,6 +156,11 @@ class ViewerController implements MolecularViewerHandle {
     this.assertActive();
     this.viewer.render();
     return this.viewer.pngURI();
+  }
+
+  toPNGBlob(options: MolecularImageOptions = {}): Promise<Blob> {
+    this.assertActive();
+    return captureMolecularPNG(this.viewer, options);
   }
 
   clear(): void {
