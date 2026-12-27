@@ -1,0 +1,66 @@
+import type {
+  AtomSelectionSpec,
+  AtomStyleSpec,
+  GLModel,
+  GLViewer,
+  ViewerSpec,
+} from "3dmol";
+
+export type {
+  AtomSelectionSpec,
+  AtomStyleSpec,
+  GLModel,
+  GLViewer,
+  ViewerSpec,
+} from "3dmol";
+
+export type ParserOptionsSpec = NonNullable<Parameters<GLModel["addMolData"]>[2]>;
+
+interface SourceOptions {
+  /** A 3Dmol format key, such as pdb, sdf, xyz, cif, or pdb.gz. */
+  format: string;
+  parserOptions?: ParserOptionsSpec;
+}
+
+export type MolecularSource = SourceOptions &
+  (
+    | {
+        data: string | ArrayBuffer | Uint8Array;
+        url?: never;
+        encoding?: never;
+        request?: never;
+      }
+    | {
+        url: string;
+        data?: never;
+        /** Use binary for compressed files and binary formats. Defaults to text. */
+        encoding?: "text" | "binary";
+        request?: Omit<RequestInit, "signal">;
+      }
+  );
+
+export interface MolecularViewerOptions {
+  /** 3Dmol configuration, read when the viewer is created. */
+  config?: ViewerSpec;
+  /** Fit the camera after each successful load. Defaults to true. */
+  autoZoom?: boolean;
+  /** Aborting cancels initialization and destroys the viewer. */
+  signal?: AbortSignal;
+}
+
+export interface MolecularViewerHandle {
+  /** The underlying 3Dmol viewer, for selections, surfaces, and other advanced APIs. */
+  readonly viewer: GLViewer;
+  readonly model: GLModel | undefined;
+  readonly destroyed: boolean;
+  /** Replace the managed model. A newer load cancels any pending load. */
+  load(source: MolecularSource): Promise<GLModel>;
+  setStyle(style?: AtomStyleSpec): void;
+  zoomTo(selection?: AtomSelectionSpec): void;
+  resize(): void;
+  toPNG(): string;
+  /** Cancel pending loads and clear the entire scene. */
+  clear(): void;
+  /** Release event listeners, timers, and WebGL resources. Safe to call repeatedly. */
+  destroy(): void;
+}

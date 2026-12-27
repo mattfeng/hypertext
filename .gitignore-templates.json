@@ -1,0 +1,8 @@
+{
+  "source": "https://github.com/github/gitignore",
+  "branch": "main",
+  "templates": [
+    "Global/Linux.gitignore",
+    "Node.gitignore"
+  ]
+}

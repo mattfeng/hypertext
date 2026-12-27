@@ -1,0 +1,39 @@
+# Developer notes
+
+See the [user guide](USER_GUIDE.md) for installation in a React application and the public API.
+
+## Setup and checks
+
+Requires Node.js 24 or newer, matching 3Dmol 3's requirement.
+
+```sh
+npm ci
+npm run typecheck
+npm run build
+```
+
+`typecheck` checks the source without emitting files. `build` compiles the TypeScript source into ESM JavaScript and declarations in `dist`.
+
+## Package layout
+
+- `src/index.ts`: public entry point for React components, props, and supporting types.
+- `src/MolecularViewer.tsx`: React molecular visualization component and its lifecycle.
+- `src/molecular/`: internal 3Dmol controller and molecular data types.
+
+React is a required peer dependency, supplied by the consuming application rather than bundled. The package does not depend on a router or React framework. Only the root component API and package metadata are public exports; the molecular controller is created internally and exposed to consumers through component callbacks as `MolecularViewerHandle`.
+
+The entry point declares a React client boundary and must be safe to import during server rendering. 3Dmol accesses browser globals and is therefore loaded only after the component mounts in the browser. Component cleanup cancels pending loads and releases 3Dmol resources.
+
+## Packaging
+
+```sh
+npm pack
+```
+
+The `prepack` hook builds the package. The archive contains compiled JavaScript, TypeScript declarations, and the documentation. The package is not published to npm; install `hypertext-visualizations-0.1.0.tgz` in the consuming application as described in the user guide.
+
+To inspect the file list without rebuilding or creating an archive after a build:
+
+```sh
+npm pack --dry-run --ignore-scripts
+```
