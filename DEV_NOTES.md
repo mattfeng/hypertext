@@ -12,13 +12,20 @@ npm run typecheck
 npm run build
 ```
 
-`typecheck` checks the source without emitting files. `build` compiles the TypeScript source into ESM JavaScript and declarations in `dist`.
+`typecheck` checks the source without emitting files. `build` compiles the TypeScript source into ESM JavaScript and declarations in `dist`, then generates the package-local 3Dmol engine bundle.
 
 ## Package layout
 
 - `src/index.ts`: public entry point for React components, props, and supporting types.
 - `src/MolecularViewer.tsx`: React molecular visualization component and its lifecycle.
 - `src/molecular/`: internal 3Dmol controller and molecular data types.
+- `src/molecular/styles.ts`: named appearance presets and their ordered atom-selection layers.
+- `scripts/build-engine.mjs`: build-time extension of the pinned 3Dmol bundle with a per-viewer unlit shader uniform.
+- `src/molecular/engine.d.cts`: types for the generated engine module.
+
+The shader extension requires exactly 3Dmol 3.0.0 and rejects mismatched source anchors during the build. Update the extension when upgrading the dependency. It preserves the upstream renderer and surface workers, adds an unlit flag to cartoon, mesh, instanced, and sphere/stick/ring-imposter shaders, and retains upstream licensing in `dist/molecular/3dmol-LICENSE.txt`. The generated engine is loaded lazily and does not modify the installed dependency or share lighting settings between viewers. The Baker preset enables unlit rendering; switching to the standard preset or a custom style restores directional lighting. No consumer-side install hook is required.
+
+Preset layers begin with a whole-model style replacement so switching presets removes the previous representation. The controller applies these layers both to new models and to style updates. Custom atom styles bypass the preset layers and disable preset view effects. The `baker` preset is an explicitly documented Baker/IPD-inspired approximation, not a canonical lab style.
 
 React is a required peer dependency, supplied by the consuming application rather than bundled. The package does not depend on a router or React framework. Only the root component API and package metadata are public exports; the molecular controller is created internally and exposed to consumers through component callbacks as `MolecularViewerHandle`.
 

@@ -21,7 +21,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-engine.mjs",
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build"
   },
@@ -29,7 +29,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "3dmol": "^3.0.0"
+    "3dmol": "3.0.0"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0"

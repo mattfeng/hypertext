@@ -4,17 +4,20 @@ import type {
   GLModel,
   GLViewer,
   MolecularSource,
+  MolecularStylePreset,
   MolecularViewerHandle,
   MolecularViewerOptions,
 } from "./types.js";
+import { molecularStylePresets } from "./styles.js";
 
-const defaultStyle: AtomStyleSpec = { stick: {} };
+const customViewStyle = { style: "none" };
 
 class ViewerController implements MolecularViewerHandle {
   private currentModel: GLModel | undefined;
   private pendingLoad: AbortController | undefined;
   private disposed = false;
-  private moleculeStyle: AtomStyleSpec = defaultStyle;
+  private moleculeStyle: AtomStyleSpec | undefined;
+  private stylePreset: MolecularStylePreset = "3dmol";
 
   constructor(
     readonly viewer: GLViewer,
@@ -39,6 +42,16 @@ class ViewerController implements MolecularViewerHandle {
   private assertActive(): void {
     if (this.destroyed) {
       throw new Error("The molecular viewer has been destroyed.");
+    }
+  }
+
+  private applyStyle(model: GLModel): void {
+    if (this.moleculeStyle !== undefined) {
+      model.setStyle({}, this.moleculeStyle);
+      return;
+    }
+    for (const layer of molecularStylePresets[this.stylePreset].layers) {
+      model.setStyle(layer.selection, layer.style);
     }
   }
 
@@ -67,7 +80,7 @@ class ViewerController implements MolecularViewerHandle {
 
       const nextModel = this.viewer.addModel(data, source.format, source.parserOptions);
       try {
-        nextModel.setStyle({}, this.moleculeStyle);
+        this.applyStyle(nextModel);
       } catch (error) {
         this.viewer.removeModel(nextModel);
         throw error;
@@ -88,10 +101,19 @@ class ViewerController implements MolecularViewerHandle {
     }
   }
 
-  setStyle(style: AtomStyleSpec = defaultStyle): void {
+  setStyle(
+    style?: AtomStyleSpec,
+    preset: MolecularStylePreset = this.stylePreset,
+  ): void {
     this.assertActive();
     this.moleculeStyle = style;
-    this.currentModel?.setStyle({}, style);
+    this.stylePreset = preset;
+    this.viewer.setViewStyle(
+      style === undefined ? molecularStylePresets[preset].viewStyle : customViewStyle,
+    );
+    if (this.currentModel) {
+      this.applyStyle(this.currentModel);
+    }
     this.viewer.render();
   }
 
@@ -145,7 +167,7 @@ export async function createMolecularViewer(
   }
   options.signal?.throwIfAborted();
   // 3Dmol accesses window at evaluation time, so a static import cannot work on the server.
-  const module = await import("3dmol");
+  const module = await import("./engine.cjs");
   const engine = module.default ?? module;
   options.signal?.throwIfAborted();
 

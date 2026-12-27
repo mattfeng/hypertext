@@ -16,6 +16,8 @@ export type {
 
 export type ParserOptionsSpec = NonNullable<Parameters<GLModel["addMolData"]>[2]>;
 
+export type MolecularStylePreset = "3dmol" | "baker";
+
 interface SourceOptions {
   /** A 3Dmol format key, such as pdb, sdf, xyz, cif, or pdb.gz. */
   format: string;
@@ -55,7 +57,8 @@ export interface MolecularViewerHandle {
   readonly destroyed: boolean;
   /** Replace the managed model. A newer load cancels any pending load. */
   load(source: MolecularSource): Promise<GLModel>;
-  setStyle(style?: AtomStyleSpec): void;
+  /** Custom styles override the preset. Omitting style restores the selected preset. */
+  setStyle(style?: AtomStyleSpec, preset?: MolecularStylePreset): void;
   zoomTo(selection?: AtomSelectionSpec): void;
   resize(): void;
   toPNG(): string;

@@ -7,6 +7,7 @@ import type {
   AtomStyleSpec,
   GLModel,
   MolecularSource,
+  MolecularStylePreset,
   MolecularViewerHandle,
   ViewerSpec,
 } from "./molecular/types.js";
@@ -14,6 +15,9 @@ import type {
 export interface MolecularViewerProps
   extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onError" | "onLoad"> {
   source?: MolecularSource;
+  /** Defaults to 3dmol. Baker is a publication-style approximation, not an official lab preset. */
+  stylePreset?: MolecularStylePreset;
+  /** Overrides the preset's atom styles and view effects. */
   moleculeStyle?: AtomStyleSpec;
   /** Changing this object's identity recreates the viewer. */
   config?: ViewerSpec;
@@ -27,6 +31,7 @@ export interface MolecularViewerProps
 /** A client component; importing it does not initialize 3Dmol or access the DOM. */
 export function MolecularViewer({
   source,
+  stylePreset = "3dmol",
   moleculeStyle,
   config,
   autoZoom = true,
@@ -76,8 +81,8 @@ export function MolecularViewer({
 
   useEffect(() => {
     if (!viewer || viewer.destroyed) return;
-    viewer.setStyle(moleculeStyle);
-  }, [viewer, moleculeStyle]);
+    viewer.setStyle(moleculeStyle, stylePreset);
+  }, [viewer, moleculeStyle, stylePreset]);
 
   useEffect(() => {
     if (!viewer || viewer.destroyed) return;

@@ -8,6 +8,7 @@ export type {
   GLModel,
   GLViewer,
   MolecularSource,
+  MolecularStylePreset,
   MolecularViewerHandle,
   ParserOptionsSpec,
   ViewerSpec,
