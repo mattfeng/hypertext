@@ -2,7 +2,10 @@ import type { ViewStyle } from "3dmol";
 import type { AtomSelectionSpec, AtomStyleSpec, MolecularStylePreset } from "./types.js";
 
 interface StylePresetDefinition {
-  viewStyle: ViewStyle;
+  viewStyle: ViewStyle & {
+    /** Target outline thickness in CSS pixels, independent of camera zoom. */
+    outlinePixels?: number;
+  };
   layers: readonly {
     selection: AtomSelectionSpec;
     style: AtomStyleSpec;
@@ -22,7 +25,7 @@ export const molecularStylePresets: Record<MolecularStylePreset, StylePresetDefi
       style: "outline ambientOcclusion unlit",
       strength: 0,
       color: "#48484C",
-      width: 0.05,
+      outlinePixels: 2,
     },
     layers: [
       {
