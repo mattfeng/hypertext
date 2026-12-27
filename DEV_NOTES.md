@@ -21,6 +21,7 @@ npm run build
 - `src/molecular/`: internal 3Dmol controller and molecular data types.
 - `src/molecular/styles.ts`: named appearance presets and their ordered atom-selection layers.
 - `src/molecular/cpk.ts`: modern CPK element colors and ball-and-stick dimensions.
+- `src/molecular/drag.ts`: pointer capture for canvas-started mouse/pen drags and cancellation cleanup.
 - `scripts/build-engine.mjs`: build-time extension of the pinned 3Dmol bundle with per-viewer unlit rendering and screen-space outline sizing.
 - `src/molecular/engine.d.cts`: types for the generated engine module.
 
@@ -39,6 +40,10 @@ Preset layers begin with a whole-model style replacement so switching presets re
 React is a required peer dependency, supplied by the consuming application rather than bundled. The package does not depend on a router or React framework. Only the root component API and package metadata are public exports; the molecular controller is created internally and exposed to consumers through component callbacks as `MolecularViewerHandle`.
 
 The entry point declares a React client boundary and must be safe to import during server rendering. 3Dmol accesses browser globals and is therefore loaded only after the component mounts in the browser. Component cleanup cancels pending loads and releases 3Dmol resources.
+
+Pointer-capture listeners are delegated through the viewer's owned container so replacement canvases are handled too. Only drags starting on the current canvas acquire capture. Normal pointer-up keeps 3Dmol's compatibility mouse-up and click selection; cancellation or window blur ends the gesture without click selection. Listener teardown releases capture and aborts listeners before viewer destruction, and `nomouse` skips this integration.
+
+The package-local engine also allows an already-active drag to cross viewport bounds, while requiring new gestures to start inside the viewer and preventing new hover picks outside it. Capture alone is insufficient because upstream 3Dmol otherwise rejects out-of-bounds movement. The integration does not replace view-change callbacks or install global movement/wheel handlers.
 
 ## Packaging
 

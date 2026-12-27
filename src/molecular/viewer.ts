@@ -9,6 +9,7 @@ import type {
   MolecularViewerOptions,
 } from "./types.js";
 import { molecularStylePresets } from "./styles.js";
+import { captureCanvasDrags } from "./drag.js";
 
 const customViewStyle = { style: "none" };
 
@@ -18,12 +19,16 @@ class ViewerController implements MolecularViewerHandle {
   private disposed = false;
   private moleculeStyle: AtomStyleSpec | undefined;
   private stylePreset: MolecularStylePreset = "3dmol";
+  private readonly stopDragCapture: (() => void) | undefined;
 
   constructor(
     readonly viewer: GLViewer,
     private readonly element: HTMLDivElement,
     private readonly options: MolecularViewerOptions,
   ) {
+    this.stopDragCapture = options.config?.nomouse
+      ? undefined
+      : captureCanvasDrags(viewer, element);
     options.signal?.addEventListener("abort", this.onAbort, { once: true });
   }
 
@@ -167,6 +172,7 @@ class ViewerController implements MolecularViewerHandle {
     this.currentModel = undefined;
     this.options.signal?.removeEventListener("abort", this.onAbort);
     try {
+      this.stopDragCapture?.();
       this.viewer.destroy();
     } finally {
       this.element.remove();

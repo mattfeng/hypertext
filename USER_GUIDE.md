@@ -188,6 +188,12 @@ A custom `moleculeStyle` replaces the preset's entire atom styling and disables 
 
 Keep `source`, `moleculeStyle`, and `config` objects stable, using module constants or `useMemo`. A new source object reloads the molecule. A new style object or changed `stylePreset` updates the existing model without resetting the camera. A new config object or changed `autoZoom` recreates the viewer. Unmounting cancels pending loads and releases resources, including during React Strict Mode cleanup.
 
+### Dragging beyond the canvas
+
+Start a drag on the molecular canvas, then keep dragging anywhere on the same webpage. Mouse and pen drags use pointer capture, so moving outside the canvas does not interrupt rotation, panning, or drag-to-zoom. Releasing the button ends the drag; losing window focus or cancellation also ends it without selecting an atom.
+
+Drags that begin elsewhere on the page do not control the viewer. Normal page interactions and scrolling outside an active drag are unchanged. Touch gestures retain 3Dmol's existing pinch/pan controls. This behavior is enabled for all presets; `config.nomouse: true` disables the built-in controls and pointer capture.
+
 ### Props
 
 - `source?: MolecularSource`: the molecular data to display. Omitting it leaves an empty viewer; removing it clears the scene.

@@ -208,6 +208,43 @@ bundle = replaceOnce(
   "        if (p_uniforms.hypertextUnlit) {\n            this._gl.uniform1i(p_uniforms.hypertextUnlit, this.hypertextUnlit ? 1 : 0);\n        }\n        if (p_uniforms.hypertextCpkLighting) {\n            this._gl.uniform1i(p_uniforms.hypertextCpkLighting, this.hypertextCpkLighting ? 1 : 0);\n        }\n        if (p_uniforms.hypertextCpkAmbient) {\n            this._gl.uniform1f(p_uniforms.hypertextCpkAmbient, this.hypertextCpkAmbient ?? 0.5);\n        }\n        if (p_uniforms.hypertextCpkSpecular) {\n            this._gl.uniform1f(p_uniforms.hypertextCpkSpecular, this.hypertextCpkSpecular ?? 0.15);\n        }\n        if (p_uniforms.hypertextOutlinePixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixels, (this.hypertextOutlinePixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlineMinPixels) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlineMinPixels, (this.hypertextOutlineMinPixels || 0) * this.devicePixelRatio);\n        }\n        if (p_uniforms.hypertextOutlinePixelRatio) {\n            this._gl.uniform1f(p_uniforms.hypertextOutlinePixelRatio, this.devicePixelRatio);\n        }\n        if (m_uniforms.shading) {",
 );
 
+bundle = replaceOnce(
+  bundle,
+  `        if (x === undefined)
+            return;
+        this.isDragging = true;`,
+  `        if (x === undefined)
+            return;
+        if (!this.isDragging && !this.control_all && !this.isInViewer(x, y))
+            return;
+        this.isDragging = true;`,
+);
+bundle = replaceOnce(
+  bundle,
+  `        var mode = 0;
+        if (!this.control_all && !this.isInViewer(x, y)) {
+            return;
+        }
+        if (!this.scene)
+            return;
+        if (this.hoverables.length > 0) {`,
+  `        var mode = 0;
+        const inViewer = this.control_all || this.isInViewer(x, y);
+        if (!this.isDragging && !inViewer) {
+            return;
+        }
+        if (!this.scene)
+            return;
+        if (inViewer && this.hoverables.length > 0) {`,
+);
+bundle = replaceOnce(
+  bundle,
+  "        if (this.isDragging && this.scene) { //saw mousedown, haven't moved",
+  `        if (this.isDragging && this.scene &&
+            ev.type !== "blur" && ev.type !== "pointercancel" &&
+            ev.type !== "lostpointercapture" && ev.type !== "touchcancel") {`,
+);
+
 // Upstream's inline source map describes the unmodified bundle.
 bundle = bundle.replace(/^\/\/# sourceMappingURL=.*$/gm, "");
 const output = join(root, "dist/molecular");
