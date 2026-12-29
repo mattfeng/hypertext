@@ -76,17 +76,17 @@ Each item has `title`, `start`, and optional `id`, `end`, `category`, `descripti
 | `view` | `"both"` | `"timeline"`, `"table"`, or both; the table starts collapsed in the combined view. |
 | `title` | `"Timeline"` | Accessible heading. |
 | `sources` | — | Additional references, combined with item sources. |
-| `categoryOrder` | Alphabetical | Readonly array of category names, e.g. `["Settlement", "Milestones"]`, ordering chart rows and filter options. Unlisted categories follow alphabetically; unknown names are ignored, and the first occurrence of a duplicate determines its position. |
-| `domain` | Item extent plus padding | Explicit `[start, end]` bounds in the chosen coordinate system; the chart clips to these bounds while the table retains all filtered items. |
+| `categoryOrder` | Alphabetical | Readonly array of category names, e.g. `["Settlement", "Milestones"]`, ordering chart rows. Unlisted categories follow alphabetically; unknown names are ignored, and the first occurrence of a duplicate determines its position. |
+| `domain` | Item extent plus padding | Explicit `[start, end]` bounds in the chosen coordinate system; the chart clips to these bounds while the table retains all items. |
 | `gapThreshold` | No compression | Compress uncovered gaps longer than this positive amount, in the axis units (milliseconds for dates). Compressed gaps are visibly marked; intervals are never compressed internally. |
-| `axisLabel` | Scale-dependent | Axis and table coordinate label. |
+| `axisLabel` | Scale/data-dependent | Accessible timeline axis label. Date-only data uses `"Calendar date"`; time-precision data uses `"Date / time (UTC)"`. |
 | `formatValue` | Scale-dependent | `(value, { scale, purpose, unit?, precision? }) => string`; receives normalized numbers, with `purpose` equal to `"tick"` or `"value"`. Date value contexts include the supplied `precision` (`"year"`, `"month"`, `"day"`, or `"time"`); custom formatters can use it to avoid displaying inferred month/day defaults. |
 | `renderDetails` | Plain description | `(item) => ReactNode` for the selected item's details; use your own Markdown renderer here if needed. |
 | `onItemSelect` | — | `(item) => void`, called when an item becomes selected. Activating the selected timeline point or interval again deselects it and closes its details without calling this callback. |
 | `emptyMessage` | `"No timeline items."` | Empty-data text. |
 | `className`, `style` | — | Root styling. |
 
-Category filters apply to both views; selecting no filters shows all categories. Category rows can be collapsed, and overlapping items occupy separate lanes. Activate a timeline point or interval to open its details and source links. The table is read-only. Native controls are keyboard accessible; horizontal scrolling, zoom buttons, Fit, and Ctrl-wheel/trackpad pinch provide chart navigation.
+Category rows can be collapsed, and overlapping items occupy separate lanes. Activate a timeline point or interval to open its details and source links. The table is read-only. Native controls are keyboard accessible; horizontal scrolling, zoom buttons, Fit, and Ctrl-wheel/trackpad pinch provide chart navigation.
 
 The component includes its own inline styles; no stylesheet import is required. Use root CSS custom properties through `style` or an ancestor for theming: `--timeline-background`, `--timeline-foreground`, `--timeline-border`, `--timeline-muted`, `--timeline-link`, `--timeline-gap`, `--timeline-error`, `--timeline-bar-text`, and `--timeline-color-1` through `--timeline-color-5`.
 

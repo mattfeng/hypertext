@@ -68,6 +68,12 @@ const COLORS = [
 const BORDER = "1px solid var(--timeline-border, #cbd5e1)";
 const SURFACE = "var(--timeline-background, #fff)";
 const MUTED = "var(--timeline-muted, #475569)";
+const countStyle: CSSProperties = {
+  color: MUTED,
+  fontSize: "inherit",
+  lineHeight: "inherit",
+  verticalAlign: "baseline",
+};
 const buttonStyle: CSSProperties = {
   font: "inherit",
   lineHeight: 1.4,
@@ -170,7 +176,6 @@ function itemPosition(item: NormalizedItem, segments: readonly ScaleSegment[], w
 
 interface ChartProps {
   items: readonly NormalizedItem[];
-  allItems: readonly NormalizedItem[];
   categories: readonly string[];
   domain: readonly [number, number];
   scale: TimelineScale;
@@ -185,7 +190,7 @@ interface ChartProps {
 }
 
 function TimelineChart({
-  items, allItems, categories, domain, scale, datePrecision, gapThreshold, axisLabel, title, format,
+  items, categories, domain, scale, datePrecision, gapThreshold, axisLabel, title, format,
   selectedKey, detailsId, onSelect,
 }: ChartProps) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -196,12 +201,12 @@ function TimelineChart({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const width = baseWidth * zoom;
   const segments = useMemo(
-    () => createSegments(allItems, domain, width, gapThreshold),
-    [allItems, domain, gapThreshold, width],
+    () => createSegments(items, domain, width, gapThreshold),
+    [items, domain, gapThreshold, width],
   );
   const laneSegments = useMemo(
-    () => createSegments(allItems, domain, baseWidth, gapThreshold),
-    [allItems, baseWidth, domain, gapThreshold],
+    () => createSegments(items, domain, baseWidth, gapThreshold),
+    [items, baseWidth, domain, gapThreshold],
   );
   const ticks = useMemo(() => createTicks(segments, scale, width, datePrecision), [datePrecision, scale, segments, width]);
   const groups = useMemo(() => {
@@ -299,15 +304,14 @@ function TimelineChart({
       <div ref={scroller} tabIndex={0} role="region" aria-label={`${title}: scrollable timeline`} style={{ overflowX: "auto", width: "100%", maxWidth: "100%", overscrollBehaviorX: "contain" }}>
         <div role="table" aria-label={`${title}: ${axisLabel}`} style={{ width: `${zoom * 100}%`, minWidth: MIN_TIMELINE_WIDTH * zoom }}>
           <div role="row" style={{ borderTop: BORDER }}>
-            <div role="columnheader" aria-label={axisLabel} style={{ position: "relative", overflow: "hidden", minHeight: 60, fontSize: 11, color: MUTED }}>
-              <span style={{ display: "block", padding: "5px 8px", borderBottom: BORDER }}>{axisLabel}</span>
+            <div role="columnheader" aria-label={axisLabel} style={{ position: "relative", overflow: "hidden", minHeight: 30, fontSize: 11, color: MUTED }}>
               {ticks.map((tick, index) => (
-                <span key={`${tick.value}:${index}`} title={format(tick.value, { scale, purpose: "value", unit: tick.unit, precision: datePrecision })} style={{ position: "absolute", left: `${tick.position / width * 100}%`, top: 30, bottom: 0, borderLeft: BORDER, whiteSpace: "nowrap", padding: "5px 6px" }}>
+                <span key={`${tick.value}:${index}`} title={format(tick.value, { scale, purpose: "value", unit: tick.unit, precision: datePrecision })} style={{ position: "absolute", left: `${tick.position / width * 100}%`, top: 0, bottom: 0, borderLeft: BORDER, whiteSpace: "nowrap", padding: "5px 6px" }}>
                   {format(tick.value, { scale, purpose: "tick", unit: tick.unit })}
                 </span>
               ))}
               {segments.filter((part) => part.compressed).map((part) => (
-                <span key={part.start} title={`Compressed gap: ${format(part.start, { scale, purpose: "value", precision: datePrecision })} – ${format(part.end, { scale, purpose: "value", precision: datePrecision })}`} style={{ position: "absolute", left: `${part.left / width * 100}%`, top: 30, width: `${part.width / width * 100}%`, bottom: 0, background: SURFACE, borderInline: BORDER, textAlign: "center", paddingTop: 5 }}>//</span>
+                <span key={part.start} title={`Compressed gap: ${format(part.start, { scale, purpose: "value", precision: datePrecision })} – ${format(part.end, { scale, purpose: "value", precision: datePrecision })}`} style={{ position: "absolute", left: `${part.left / width * 100}%`, top: 0, width: `${part.width / width * 100}%`, bottom: 0, background: SURFACE, borderInline: BORDER, textAlign: "center", paddingTop: 5 }}>//</span>
               ))}
             </div>
           </div>
@@ -322,7 +326,7 @@ function TimelineChart({
                   <div role="rowheader" style={{ background: SURFACE, minWidth: 0 }}>
                     <button id={categoryId} type="button" aria-expanded={!isCollapsed} aria-controls={regionId} onClick={() => toggle(group.name)} style={{ ...buttonStyle, boxSizing: "border-box", border: 0, borderRadius: 0, width: "100%", height: 30, padding: "3px 12px", fontSize: 13, textAlign: "left", display: "flex", alignItems: "center", gap: 8 }}>
                       <span aria-hidden="true" style={{ color: categoryColor(group.name) }}>●</span>
-                      <span title={group.name} style={{ minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.name} <small style={{ color: MUTED }}>({group.positioned.length})</small></span>
+                      <span title={group.name} style={{ minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.name} <span style={countStyle}>({group.positioned.length})</span></span>
                       <svg aria-hidden="true" focusable="false" viewBox="0 0 14 14" width="14" height="14" style={{ display: "block", flexShrink: 0, width: 14, height: 14 }}>
                         <path d={isCollapsed ? "M4 3 10 7 4 11Z" : "M3 4 11 4 7 10Z"} fill="currentColor" />
                       </svg>
@@ -391,7 +395,7 @@ export function Timeline({
   categoryOrder,
   domain,
   gapThreshold,
-  axisLabel = scale === "date" ? "Date / time (UTC)" : scale === "year" ? "Year (BCE / CE)" : "Time",
+  axisLabel: requestedAxisLabel,
   emptyMessage = "No timeline items.",
   formatValue = defaultFormat,
   renderDetails,
@@ -401,11 +405,15 @@ export function Timeline({
 }: TimelineProps) {
   const headingId = useId();
   const detailsId = useId();
-  const [filters, setFilters] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedKey, setSelectedKey] = useState<string>();
   const selectionAnchor = useRef<HTMLButtonElement | null>(null);
   const detailsPanel = useRef<HTMLDivElement>(null);
   const model = useMemo(() => createTimelineModel(input, scale, domain), [domain, input, scale]);
+  const axisLabel = requestedAxisLabel ?? (
+    scale === "date"
+      ? model.datePrecision === "time" ? "Date / time (UTC)" : "Calendar date"
+      : scale === "year" ? "Year (BCE / CE)" : "Time"
+  );
   const categories = useMemo(() => {
     const ranks = new Map<string, number>();
     for (const category of categoryOrder ?? []) {
@@ -415,9 +423,7 @@ export function Timeline({
       (ranks.get(a) ?? ranks.size) - (ranks.get(b) ?? ranks.size) || a.localeCompare(b),
     );
   }, [categoryOrder, model.items]);
-  const activeFilters = categories.filter((category) => filters.has(category));
-  const visible = model.items.filter((item) => activeFilters.length === 0 || filters.has(item.category));
-  const selected = visible.find((item) => item.key === selectedKey);
+  const selected = model.items.find((item) => item.key === selectedKey);
   const sourceLinks = useMemo(
     () => normalizeSources([...normalizeSources(sources), ...model.items.flatMap((item) => item.sources)]),
     [model.items, sources],
@@ -465,7 +471,7 @@ export function Timeline({
       </header>
       {sourceLinks.length > 0 && (
         <details style={{ padding: 12, borderTop: BORDER }}>
-          <summary style={{ cursor: "pointer" }}>Sources ({sourceLinks.length})</summary>
+          <summary style={{ cursor: "pointer" }}>Sources <span style={countStyle}>({sourceLinks.length})</span></summary>
           <SourceLinks sources={sourceLinks} />
         </details>
       )}
@@ -477,27 +483,8 @@ export function Timeline({
       )}
       {model.items.length === 0 ? <p style={{ margin: 0, padding: 24, borderTop: BORDER, textAlign: "center" }}>{emptyMessage}</p> : (
         <>
-          {categories.length > 1 && (
-            <details style={{ padding: "8px 12px", borderTop: BORDER }}>
-              <summary style={{ cursor: "pointer" }}>Categories: {activeFilters.length ? activeFilters.join(", ") : "All"}</summary>
-              <div role="group" aria-label="Filter timeline categories" style={{ display: "flex", flexWrap: "wrap", gap: 12, paddingBlock: 8 }}>
-                {categories.map((category) => (
-                  <label key={category} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <input type="checkbox" checked={filters.has(category)} onChange={() => setFilters((current) => {
-                      const next = new Set(current);
-                      if (next.has(category)) next.delete(category);
-                      else next.add(category);
-                      return next;
-                    })} />
-                    {category}
-                  </label>
-                ))}
-                <button type="button" style={buttonStyle} onClick={() => setFilters(new Set())}>Show all</button>
-              </div>
-            </details>
-          )}
           {(view === "timeline" || view === "both") && (
-            <TimelineChart items={visible} allItems={model.items} categories={categories} domain={model.domain} scale={scale} datePrecision={model.datePrecision} gapThreshold={gapThreshold} axisLabel={axisLabel} title={title} format={formatValue} selectedKey={selected?.key} detailsId={detailsId} onSelect={select} />
+            <TimelineChart items={model.items} categories={categories} domain={model.domain} scale={scale} datePrecision={model.datePrecision} gapThreshold={gapThreshold} axisLabel={axisLabel} title={title} format={formatValue} selectedKey={selected?.key} detailsId={detailsId} onSelect={select} />
           )}
           {selected && (
             <div ref={detailsPanel} id={detailsId} tabIndex={-1} role="region" aria-label={`${selected.item.title} details`} onKeyDown={(event) => {
@@ -517,15 +504,15 @@ export function Timeline({
           )}
           {(view === "table" || view === "both") && (
             <details open={view === "table" ? true : undefined} style={{ borderTop: BORDER }}>
-              <summary style={{ padding: 12, cursor: "pointer", fontWeight: 600 }}>Timeline table ({visible.length} items)</summary>
+              <summary style={{ padding: 12, cursor: "pointer", fontWeight: 600 }}>Events <span style={countStyle}>({model.items.length})</span></summary>
               <div tabIndex={0} role="region" aria-label={`${title}: scrollable table`} style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", margin: 0, borderCollapse: "collapse", fontSize: 13 }}>
-                  <caption style={{ textAlign: "left", padding: "0 12px 8px", color: MUTED }}>{title} · {axisLabel}</caption>
+                  <caption style={{ textAlign: "left", padding: "0 12px 8px", color: MUTED }}>{title}</caption>
                   <thead>
                     <tr>{["Item", "Start", "End", "Category", "Details"].map((name) => <th key={name} scope="col" style={cellStyle}>{name}</th>)}</tr>
                   </thead>
                   <tbody>
-                    {visible.map((item) => (
+                    {model.items.map((item) => (
                       <tr key={item.key}>
                         <th scope="row" style={{ ...cellStyle, fontWeight: 500, minWidth: 160 }}>
                           {item.item.title}
