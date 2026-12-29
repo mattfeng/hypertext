@@ -36,16 +36,18 @@ export function HistoryTimeline() {
 Choose one coordinate system for each timeline:
 
 - `scale="year"` uses numeric astronomical years: `1` is 1 CE, `0` is 1 BCE, and `-1` is 2 BCE. Negative years, year zero, and spans of thousands of years do not pass through JavaScript date parsing.
-- `scale="date"` (default) accepts ISO dates (`"2026-12-28"`), ISO timestamps with `Z` or an explicit offset, `Date` objects, or epoch milliseconds. Display and calendar tick alignment use UTC. Date-only values are midnight UTC, including years 0000–0099. JavaScript's representable date range applies.
+- `scale="date"` (default) accepts ISO years (`"1771"`), year-months (`"1771-06"`), full dates (`"1771-06-15"`), ISO timestamps with `Z` or an explicit offset, `Date` objects, or epoch milliseconds. Display and calendar tick alignment use UTC. JavaScript's representable date range applies, including years 0000–0099 and signed six-digit extended years.
 - `scale="number"` accepts finite numeric coordinates in any consistent units. Set `axisLabel` and optionally `formatValue` to describe years ago, elapsed days, or another axis. Coordinates must increase from left to right; for ages before present, negative coordinates put older items first.
 
-Omit `end`, or set it equal to `start`, for a point. Intervals have exact endpoints: a date-only end is midnight at the start of that day, not the end of the day. Set the end to the following day when an interval should cover an entire day. Tick spacing adapts to the displayed range, from milliseconds and days to months, centuries, and larger year steps; tick generation does not iterate over every intervening day.
+Omit `end`, or set it equal to `start`, for a point. Intervals have exact endpoints: a date-only end is midnight at the start of that day, not the end of the day. Set the end to the following day when an interval should cover an entire day. Year-only coordinates are positioned at January 1, and year-month coordinates at the first of that month, both at midnight UTC. Display preserves each endpoint's supplied precision: years appear as years, year-months as month and year, and full dates as full dates. This applies independently to starts and ends in the table, marker labels, details, and subtitle; callbacks retain the original partial date strings. The subtitle shows the supplied extent, not the axis's visual padding. Axis ticks do not imply finer precision than the most precise supplied date or explicit domain bound. Tick spacing adapts to the displayed range, from milliseconds and days to months, centuries, and larger year steps; tick generation does not iterate over every intervening day.
 
 ```tsx
 <Timeline
   title="Research phases"
   scale="date"
   items={[
+    { title: "Program established", start: "2025", category: "Milestones" },
+    { title: "Planning", start: "2026-06", end: "2026-11", category: "Planning" },
     { title: "Sampling", start: "2026-12-01", end: "2026-12-04", category: "Fieldwork" },
     { title: "Measurement", start: "2026-12-04T09:00:00Z", category: "Lab" },
   ]}
@@ -74,16 +76,17 @@ Each item has `title`, `start`, and optional `id`, `end`, `category`, `descripti
 | `view` | `"both"` | `"timeline"`, `"table"`, or both; the table starts collapsed in the combined view. |
 | `title` | `"Timeline"` | Accessible heading. |
 | `sources` | — | Additional references, combined with item sources. |
+| `categoryOrder` | Alphabetical | Readonly array of category names, e.g. `["Settlement", "Milestones"]`, ordering chart rows and filter options. Unlisted categories follow alphabetically; unknown names are ignored, and the first occurrence of a duplicate determines its position. |
 | `domain` | Item extent plus padding | Explicit `[start, end]` bounds in the chosen coordinate system; the chart clips to these bounds while the table retains all filtered items. |
 | `gapThreshold` | No compression | Compress uncovered gaps longer than this positive amount, in the axis units (milliseconds for dates). Compressed gaps are visibly marked; intervals are never compressed internally. |
 | `axisLabel` | Scale-dependent | Axis and table coordinate label. |
-| `formatValue` | Scale-dependent | `(value, { scale, purpose, unit? }) => string`; receives normalized numbers, with `purpose` equal to `"tick"` or `"value"`. |
+| `formatValue` | Scale-dependent | `(value, { scale, purpose, unit?, precision? }) => string`; receives normalized numbers, with `purpose` equal to `"tick"` or `"value"`. Date value contexts include the supplied `precision` (`"year"`, `"month"`, `"day"`, or `"time"`); custom formatters can use it to avoid displaying inferred month/day defaults. |
 | `renderDetails` | Plain description | `(item) => ReactNode` for the selected item's details; use your own Markdown renderer here if needed. |
-| `onItemSelect` | — | `(item) => void`, called when a point, interval, or table title is activated. |
+| `onItemSelect` | — | `(item) => void`, called when an item becomes selected. Activating the selected timeline point or interval again deselects it and closes its details without calling this callback. |
 | `emptyMessage` | `"No timeline items."` | Empty-data text. |
 | `className`, `style` | — | Root styling. |
 
-Category filters apply to both views; selecting no filters shows all categories. Category rows can be collapsed, and overlapping items occupy separate lanes. Activate a point, interval, or table title to open its details and source links. Native controls are keyboard accessible; horizontal scrolling, zoom buttons, Fit, and Ctrl-wheel/trackpad pinch provide chart navigation.
+Category filters apply to both views; selecting no filters shows all categories. Category rows can be collapsed, and overlapping items occupy separate lanes. Activate a timeline point or interval to open its details and source links. The table is read-only. Native controls are keyboard accessible; horizontal scrolling, zoom buttons, Fit, and Ctrl-wheel/trackpad pinch provide chart navigation.
 
 The component includes its own inline styles; no stylesheet import is required. Use root CSS custom properties through `style` or an ancestor for theming: `--timeline-background`, `--timeline-foreground`, `--timeline-border`, `--timeline-muted`, `--timeline-link`, `--timeline-gap`, `--timeline-error`, `--timeline-bar-text`, and `--timeline-color-1` through `--timeline-color-5`.
 

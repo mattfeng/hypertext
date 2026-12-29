@@ -1,5 +1,6 @@
 export type TimelineScale = "date" | "year" | "number";
 export type TimelineValue = string | number | Date;
+export type TimelineDatePrecision = "year" | "month" | "day" | "time";
 export type TimelineMomentShape = "circle" | "square" | "diamond" | "cross" | "caution";
 export type TimelineView = "timeline" | "table" | "both";
 
@@ -22,11 +23,18 @@ export interface TimelineItem {
 
 export type TimelineInput = readonly TimelineItem[] | { items: readonly TimelineItem[] } | string;
 
+export interface TimelineCoordinate {
+  value: number;
+  precision: TimelineDatePrecision | undefined;
+}
+
 export interface NormalizedItem {
   key: string;
   item: TimelineItem;
   start: number;
   end: number;
+  startPrecision: TimelineDatePrecision | undefined;
+  endPrecision: TimelineDatePrecision | undefined;
   category: string;
   shape: TimelineMomentShape;
   sources: TimelineSource[];
@@ -36,6 +44,8 @@ export interface TimelineModel {
   items: NormalizedItem[];
   errors: string[];
   domain: readonly [number, number];
+  range: readonly [TimelineCoordinate, TimelineCoordinate];
+  datePrecision: TimelineDatePrecision | undefined;
 }
 
 export interface ScaleSegment {
@@ -48,6 +58,7 @@ export interface ScaleSegment {
 
 const DAY = 86_400_000;
 const DATE_LIMIT = 8_640_000_000_000_000;
+const DATE_PRECISION_RANK: Record<TimelineDatePrecision, number> = { year: 0, month: 1, day: 2, time: 3 };
 const SHAPES: readonly string[] = ["circle", "square", "diamond", "cross", "caution"];
 
 interface ItemInput {
@@ -61,28 +72,31 @@ interface ItemInput {
   sources?: unknown;
 }
 
-export function timelineValue(value: unknown, scale: TimelineScale): number | undefined {
+export function parseTimelineValue(value: unknown, scale: TimelineScale): TimelineCoordinate | undefined {
   if (scale !== "date") {
-    return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+    return typeof value === "number" && Number.isFinite(value) ? { value, precision: undefined } : undefined;
   }
   if (value instanceof Date || typeof value === "number") {
     const result = value instanceof Date ? value.getTime() : value;
-    return Number.isFinite(result) && Math.abs(result) <= DATE_LIMIT ? result : undefined;
+    return Number.isFinite(result) && Math.abs(result) <= DATE_LIMIT ? { value: result, precision: "time" } : undefined;
   }
   if (typeof value !== "string") return undefined;
   // Timestamp offsets are mandatory so server and browser parsing agree.
-  const match = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/.exec(value);
-  if (!match) return undefined;
+  const match = /^([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?)?)?$/.exec(value);
+  if (!match || match[1] === "-000000") return undefined;
   const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const month = Number(match[2] ?? 1);
+  const day = Number(match[3] ?? 1);
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     return undefined;
   }
+  if (match[4] === undefined) {
+    return { value: date.getTime(), precision: match[3] !== undefined ? "day" : match[2] !== undefined ? "month" : "year" };
+  }
   const result = Date.parse(value);
-  return Number.isFinite(result) ? result : undefined;
+  return Number.isFinite(result) ? { value: result, precision: "time" } : undefined;
 }
 
 export function normalizeSources(value: unknown): TimelineSource[] {
@@ -137,13 +151,13 @@ export function createTimelineModel(
         errors.push(`${label} needs a title.`);
         return;
       }
-      const start = timelineValue(value.start, scale);
-      const end = value.end === undefined ? start : timelineValue(value.end, scale);
-      if (start === undefined || end === undefined || end < start) {
+      const start = parseTimelineValue(value.start, scale);
+      const end = value.end === undefined ? start : parseTimelineValue(value.end, scale);
+      if (start === undefined || end === undefined || end.value < start.value) {
         errors.push(`${label} needs valid ${scale === "date" ? "dates" : "numeric coordinates"} with end at or after start.`);
         return;
       }
-      if (value.shape !== undefined && (typeof value.shape !== "string" || !SHAPES.includes(value.shape) || end !== start)) {
+      if (value.shape !== undefined && (typeof value.shape !== "string" || !SHAPES.includes(value.shape) || end.value !== start.value)) {
         errors.push(`${label} can only use a supported shape on a point in time.`);
         return;
       }
@@ -158,8 +172,10 @@ export function createTimelineModel(
       items.push({
         key: `${index}:${String(item.id ?? item.title)}`,
         item,
-        start,
-        end,
+        start: start.value,
+        end: end.value,
+        startPrecision: start.precision,
+        endPrecision: end.precision,
         category: item.category ?? "Other",
         shape: item.shape ?? "circle",
         sources,
@@ -169,22 +185,46 @@ export function createTimelineModel(
   items.sort((a, b) => a.start - b.start || a.end - b.end || a.item.title.localeCompare(b.item.title));
   let min = items[0]?.start ?? 0;
   let max = min;
-  for (const item of items) max = Math.max(max, item.end);
+  let rangeStart: TimelineCoordinate = { value: min, precision: items[0]?.startPrecision };
+  let rangeEnd = rangeStart;
+  let datePrecision = rangeStart.precision;
+  for (const item of items) {
+    const startRank = DATE_PRECISION_RANK[item.startPrecision ?? "time"];
+    const endRank = DATE_PRECISION_RANK[item.endPrecision ?? "time"];
+    if (item.start === min && startRank < DATE_PRECISION_RANK[rangeStart.precision ?? "time"]) {
+      rangeStart = { value: item.start, precision: item.startPrecision };
+    }
+    if (item.end > max || (item.end === max && endRank < DATE_PRECISION_RANK[rangeEnd.precision ?? "time"])) {
+      max = item.end;
+      rangeEnd = { value: item.end, precision: item.endPrecision };
+    }
+    const finest = startRank >= endRank ? item.startPrecision : item.endPrecision;
+    if (finest !== undefined && (datePrecision === undefined || DATE_PRECISION_RANK[finest] > DATE_PRECISION_RANK[datePrecision])) {
+      datePrecision = finest;
+    }
+  }
   let explicit = false;
   if (domain !== undefined) {
-    const start = timelineValue(domain[0], scale);
-    const end = timelineValue(domain[1], scale);
-    if (start === undefined || end === undefined || end <= start || !Number.isFinite(end - start)) {
+    const start = parseTimelineValue(domain[0], scale);
+    const end = parseTimelineValue(domain[1], scale);
+    if (start === undefined || end === undefined || end.value <= start.value || !Number.isFinite(end.value - start.value)) {
       errors.push("The domain needs two valid, increasing coordinates.");
     } else {
-      min = start;
-      max = end;
+      min = start.value;
+      max = end.value;
+      rangeStart = start;
+      rangeEnd = end;
+      for (const coordinate of [start, end]) {
+        if (coordinate.precision !== undefined && (datePrecision === undefined || DATE_PRECISION_RANK[coordinate.precision] > DATE_PRECISION_RANK[datePrecision])) {
+          datePrecision = coordinate.precision;
+        }
+      }
       explicit = true;
     }
   }
   if (!Number.isFinite(max - min)) {
     errors.push("The coordinate range is too large to represent. Rescale numeric coordinates.");
-    return { items: [], errors, domain: [0, 1] };
+    return { items: [], errors, domain: [0, 1], range: [rangeStart, rangeEnd], datePrecision };
   }
   if (!explicit) {
     const padding = Math.max((max - min) * 0.04, Math.abs(min) * Number.EPSILON * 4, scale === "date" ? 1 : Number.MIN_VALUE);
@@ -201,9 +241,9 @@ export function createTimelineModel(
   }
   if (!(max > min) || !Number.isFinite(max - min)) {
     errors.push("The coordinate range is too large to represent. Rescale numeric coordinates.");
-    return { items: [], errors, domain: [0, 1] };
+    return { items: [], errors, domain: [0, 1], range: [rangeStart, rangeEnd], datePrecision };
   }
-  return { items, errors, domain: [min, max] };
+  return { items, errors, domain: [min, max], range: [rangeStart, rangeEnd], datePrecision };
 }
 
 /** Only uncovered gaps are compressed; intervals always retain their full coverage. */
@@ -276,7 +316,12 @@ export interface TimelineTick {
 }
 
 /** Tick work is bounded by display density, not by the number of days in the range. */
-export function createTicks(segments: readonly ScaleSegment[], scale: TimelineScale, width: number): TimelineTick[] {
+export function createTicks(
+  segments: readonly ScaleSegment[],
+  scale: TimelineScale,
+  width: number,
+  datePrecision?: TimelineDatePrecision,
+): TimelineTick[] {
   const ticks: TimelineTick[] = [];
   const budget = Math.max(2, Math.min(160, Math.floor(width / 120)));
   const activeWidth = segments.reduce((sum, part) => sum + (part.compressed ? 0 : part.width), 0);
@@ -296,13 +341,15 @@ export function createTicks(segments: readonly ScaleSegment[], scale: TimelineSc
         3_600_000, 7_200_000, 10_800_000, 21_600_000, 43_200_000,
         DAY, 2 * DAY, 7 * DAY, 14 * DAY,
       ];
-      const fixed = fixedSteps.find((candidate) => candidate >= target);
+      const fixed = datePrecision === "year" || datePrecision === "month"
+        ? undefined
+        : fixedSteps.find((candidate) => candidate >= target && (datePrecision !== "day" || candidate >= DAY));
       if (fixed !== undefined) {
         step = fixed;
         unit = step < 1_000 ? "millisecond" : step < 60_000 ? "second" : step < 3_600_000 ? "minute" : step < DAY ? "hour" : "day";
         cursor = Math.ceil(segment.start / step) * step;
       } else {
-        const monthStep = [1, 3, 6].find((candidate) => candidate * 30 * DAY >= target);
+        const monthStep = datePrecision === "year" ? undefined : [1, 3, 6].find((candidate) => candidate * 30 * DAY >= target);
         const date = new Date(segment.start);
         date.setUTCHours(0, 0, 0, 0);
         date.setUTCDate(1);

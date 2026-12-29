@@ -3,6 +3,7 @@
 export { Timeline } from "./Timeline.js";
 export type { TimelineProps, TimelineFormatContext } from "./Timeline.js";
 export type {
+  TimelineDatePrecision,
   TimelineInput,
   TimelineItem,
   TimelineMomentShape,
