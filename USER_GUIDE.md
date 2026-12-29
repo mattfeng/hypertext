@@ -4,7 +4,7 @@
 
 ## Requirements and installation
 
-Requires Node.js 24 or newer, matching 3Dmol 3's requirement, and React 18 or 19. React is a required peer dependency supplied by your application. Rendering requires a browser with WebGL.
+Requires Node.js 24 or newer, matching 3Dmol 3's requirement, and React 18 or 19. React is a required peer dependency supplied by your application. The molecular viewer requires a browser with WebGL; the timeline does not.
 
 This package is not published to npm. Build an archive using the [developer notes](DEV_NOTES.md), then install it in your React application:
 
@@ -12,7 +12,80 @@ This package is not published to npm. Build an archive using the [developer note
 npm install /path/to/hypertext-visualizations-0.1.0.tgz
 ```
 
-The package ships ESM JavaScript and TypeScript declarations. Components and types are exported from `@hypertext/visualizations`. Components can be imported during server rendering; 3Dmol is loaded only after a component mounts in the browser.
+The package ships ESM JavaScript and TypeScript declarations. Components and types are exported from `@hypertext/visualizations`. Components can be imported during server rendering; 3Dmol is loaded only after a molecular viewer mounts in the browser.
+
+## Timeline
+
+`Timeline` renders points and intervals on a proportional axis. It uses React and native HTML controls, with no framework, router, CSS framework, icon library, or React DOM portal dependency. It can be imported during server rendering; measurement and input listeners start after mounting. In Next.js, put callbacks inside a client component.
+
+```tsx
+import { Timeline } from "@hypertext/visualizations";
+import type { TimelineItem } from "@hypertext/visualizations";
+
+const history: TimelineItem[] = [
+  { title: "Early settlement", start: -3500, end: -2800, category: "Settlement" },
+  { title: "Founding", start: -753, shape: "diamond", category: "Milestones" },
+  { title: "Expansion", start: 100, end: 400, category: "Settlement" },
+];
+
+export function HistoryTimeline() {
+  return <Timeline title="History" scale="year" items={history} />;
+}
+```
+
+Choose one coordinate system for each timeline:
+
+- `scale="year"` uses numeric astronomical years: `1` is 1 CE, `0` is 1 BCE, and `-1` is 2 BCE. Negative years, year zero, and spans of thousands of years do not pass through JavaScript date parsing.
+- `scale="date"` (default) accepts ISO dates (`"2026-12-28"`), ISO timestamps with `Z` or an explicit offset, `Date` objects, or epoch milliseconds. Display and calendar tick alignment use UTC. Date-only values are midnight UTC, including years 0000–0099. JavaScript's representable date range applies.
+- `scale="number"` accepts finite numeric coordinates in any consistent units. Set `axisLabel` and optionally `formatValue` to describe years ago, elapsed days, or another axis. Coordinates must increase from left to right; for ages before present, negative coordinates put older items first.
+
+Omit `end`, or set it equal to `start`, for a point. Intervals have exact endpoints: a date-only end is midnight at the start of that day, not the end of the day. Set the end to the following day when an interval should cover an entire day. Tick spacing adapts to the displayed range, from milliseconds and days to months, centuries, and larger year steps; tick generation does not iterate over every intervening day.
+
+```tsx
+<Timeline
+  title="Research phases"
+  scale="date"
+  items={[
+    { title: "Sampling", start: "2026-12-01", end: "2026-12-04", category: "Fieldwork" },
+    { title: "Measurement", start: "2026-12-04T09:00:00Z", category: "Lab" },
+  ]}
+/>
+
+<Timeline
+  title="Elapsed time"
+  scale="number"
+  axisLabel="Days since baseline"
+  formatValue={(value) => `${value} d`}
+  items={[
+    { title: "Baseline", start: 0 },
+    { title: "Observation", start: 2, end: 14 },
+  ]}
+/>
+```
+
+### Timeline data and props
+
+`items` accepts a readonly `TimelineItem[]`, an object with an `items` array, or a JSON string containing either shape. JSON dates must be strings or epoch milliseconds; year and numeric coordinates must be JSON numbers. Invalid items are reported in the component and skipped; invalid JSON produces an error and an empty view.
+
+Each item has `title`, `start`, and optional `id`, `end`, `category`, `description`, `shape`, and `sources`. Shapes apply to points only: `circle`, `square`, `diamond`, `cross`, or `caution`. Descriptions are rendered as plain text. Sources are `{ label, href }` links; HTTP(S) and relative URLs are supported.
+
+| Prop | Default | Purpose |
+| --- | --- | --- |
+| `view` | `"both"` | `"timeline"`, `"table"`, or both; the table starts collapsed in the combined view. |
+| `title` | `"Timeline"` | Accessible heading. |
+| `sources` | — | Additional references, combined with item sources. |
+| `domain` | Item extent plus padding | Explicit `[start, end]` bounds in the chosen coordinate system; the chart clips to these bounds while the table retains all filtered items. |
+| `gapThreshold` | No compression | Compress uncovered gaps longer than this positive amount, in the axis units (milliseconds for dates). Compressed gaps are visibly marked; intervals are never compressed internally. |
+| `axisLabel` | Scale-dependent | Axis and table coordinate label. |
+| `formatValue` | Scale-dependent | `(value, { scale, purpose, unit? }) => string`; receives normalized numbers, with `purpose` equal to `"tick"` or `"value"`. |
+| `renderDetails` | Plain description | `(item) => ReactNode` for the selected item's details; use your own Markdown renderer here if needed. |
+| `onItemSelect` | — | `(item) => void`, called when a point, interval, or table title is activated. |
+| `emptyMessage` | `"No timeline items."` | Empty-data text. |
+| `className`, `style` | — | Root styling. |
+
+Category filters apply to both views; selecting no filters shows all categories. Category rows can be collapsed, and overlapping items occupy separate lanes. Activate a point, interval, or table title to open its details and source links. Native controls are keyboard accessible; horizontal scrolling, zoom buttons, Fit, and Ctrl-wheel/trackpad pinch provide chart navigation.
+
+The component includes its own inline styles; no stylesheet import is required. Use root CSS custom properties through `style` or an ancestor for theming: `--timeline-background`, `--timeline-foreground`, `--timeline-border`, `--timeline-muted`, `--timeline-link`, `--timeline-gap`, `--timeline-error`, `--timeline-bar-text`, and `--timeline-color-1` through `--timeline-color-5`.
 
 ## MolecularViewer
 
